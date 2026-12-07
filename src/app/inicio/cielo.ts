@@ -19,6 +19,7 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
   selector: 'app-cielo',
   template: `
     <canvas #fijo class="fijo"></canvas>
+    <div #foco class="foco"></div>
     @for (e of titilantes; track $index) {
       <i class="titila" [style.left.%]="e.x" [style.top.%]="e.y" [style.--t.s]="e.t" [style.--d.s]="e.d" [style.--r.px]="e.r"></i>
     }
@@ -28,26 +29,36 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
     :host { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; --estrella: #F3F1FF; --brillo-estrella: 242, 182, 32; }
     :host-context(.claro) { --estrella: #C9962A; }
     canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    /* Círculo de luz que sigue al cursor por toda la página; se mueve con translate, que no obliga a repintar */
+    .foco {
+      position: absolute; left: 0; top: 0; width: 760px; height: 760px; border-radius: 50%;
+      background: radial-gradient(closest-side, var(--foco, rgba(108, 112, 230, 0.32)), transparent);
+      translate: -9999px 0; opacity: 0;
+      transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.4s;
+      will-change: translate;
+    }
+    .foco.activo { opacity: 1; }
     .titila {
       position: absolute; width: var(--r); height: var(--r); border-radius: 50%; background: var(--estrella);
-      box-shadow: 0 0 6px 1px rgba(var(--brillo-estrella), 0.45);
+      box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.55), 0 0 14px 3px rgba(var(--brillo-estrella), 0.45);
       animation: titilar var(--t) ease-in-out var(--d) infinite;
     }
-    @keyframes titilar { 0%, 100% { opacity: 0.15; scale: 0.6; } 50% { opacity: 1; scale: 1; } }
-    @media (prefers-reduced-motion: reduce) { .titila { animation: none; opacity: 0.7; } }
+    @keyframes titilar { 0%, 100% { opacity: 0.3; scale: 0.65; } 50% { opacity: 1; scale: 1.15; } }
+    @media (prefers-reduced-motion: reduce) { .titila { animation: none; opacity: 0.7; } .foco { display: none; } }
   `,
 })
 export class Cielo {
   private readonly fijo = viewChild.required<ElementRef<HTMLCanvasElement>>('fijo');
   private readonly efectos = viewChild.required<ElementRef<HTMLCanvasElement>>('efectos');
+  private readonly foco = viewChild.required<ElementRef<HTMLDivElement>>('foco');
 
   /** Estrellas que titilan, en porcentaje de la pantalla para que sigan bien ubicadas al cambiar el tamaño. */
-  protected readonly titilantes = Array.from({ length: 22 }, () => ({
+  protected readonly titilantes = Array.from({ length: 48 }, () => ({
     x: Math.random() * 100,
     y: Math.random() * 100,
     t: 2.5 + Math.random() * 4,
     d: -Math.random() * 6,
-    r: 1.5 + Math.random() * 1.8,
+    r: 2 + Math.random() * 2.2,
   }));
 
   private chispas: Chispa[] = [];
@@ -85,18 +96,45 @@ export class Cielo {
       };
       document.addEventListener('click', alHacerClic);
 
+      // El círculo de luz sigue al mouse (solo con mouse: en pantallas táctiles no hay cursor que seguir)
+      const foco = this.foco().nativeElement;
+      const fino = matchMedia('(hover: hover) and (pointer: fine)').matches;
+      let cuadroFoco = 0;
+      let fx = 0;
+      let fy = 0;
+      const moverFoco = (e: PointerEvent) => {
+        fx = e.clientX;
+        fy = e.clientY;
+        if (cuadroFoco) return;
+        cuadroFoco = requestAnimationFrame(() => {
+          cuadroFoco = 0;
+          foco.style.translate = `${fx - 380}px ${fy - 380}px`;
+          foco.classList.add('activo');
+        });
+      };
+      const ocultarFoco = (e: PointerEvent) => {
+        if (!e.relatedTarget) foco.classList.remove('activo');
+      };
+      if (fino && !reducido) {
+        window.addEventListener('pointermove', moverFoco, { passive: true });
+        document.addEventListener('pointerout', ocultarFoco, { passive: true });
+      }
+
       // De vez en cuando, una estrella fugaz sola (nunca con "reducir movimiento" ni con la pestaña oculta)
       let temporizador = 0;
       const programar = () => {
         temporizador = window.setTimeout(() => {
           if (!document.hidden) this.lanzarFugaz(Math.random() * this.ancho * 0.8 + this.ancho * 0.1, Math.random() * this.alto * 0.35);
           programar();
-        }, 7000 + Math.random() * 9000);
+        }, 5000 + Math.random() * 7000);
       };
       if (!reducido) programar();
 
       limpiar = () => {
         window.removeEventListener('resize', alCambiarTamano);
+        window.removeEventListener('pointermove', moverFoco);
+        document.removeEventListener('pointerout', ocultarFoco);
+        cancelAnimationFrame(cuadroFoco);
         document.removeEventListener('click', alHacerClic);
         clearTimeout(temporizador);
         clearTimeout(espera);
@@ -124,17 +162,30 @@ export class Cielo {
     const claro = tema() === 'claro';
     g.setTransform(this.escala, 0, 0, this.escala, 0, 0);
     g.clearRect(0, 0, this.ancho, this.alto);
-    // Una estrella cada ~9000 px², con un mínimo y un máximo para pantallas chicas y grandes
-    const cantidad = Math.max(60, Math.min(260, Math.round((this.ancho * this.alto) / 9000)));
-    g.fillStyle = claro ? '#B8892A' : '#E9E6FF';
+    // Una estrella cada ~4500 px², con un mínimo y un máximo para pantallas chicas y grandes
+    const cantidad = Math.max(120, Math.min(520, Math.round((this.ancho * this.alto) / 4500)));
+    const color = claro ? '184, 137, 42' : '238, 236, 255';
     for (let i = 0; i < cantidad; i++) {
-      const r = Math.random() < 0.08 ? 1.3 + Math.random() * 0.6 : 0.4 + Math.random() * 0.8;
-      g.globalAlpha = claro ? 0.18 + Math.random() * 0.3 : 0.25 + Math.random() * 0.6;
+      const x = Math.random() * this.ancho;
+      const y = Math.random() * this.alto;
+      const grande = Math.random() < 0.12;
+      const r = grande ? 1.5 + Math.random() * 0.9 : 0.5 + Math.random() * 0.9;
+      const alfa = claro ? 0.3 + Math.random() * 0.35 : 0.45 + Math.random() * 0.55;
+      // Las más grandes llevan un halo suave, como si brillaran
+      if (grande) {
+        const halo = g.createRadialGradient(x, y, 0, x, y, r * 5);
+        halo.addColorStop(0, `rgba(${claro ? '201, 150, 42' : '242, 210, 140'}, ${alfa * 0.45})`);
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        g.fillStyle = halo;
+        g.beginPath();
+        g.arc(x, y, r * 5, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = `rgba(${color}, ${alfa})`;
       g.beginPath();
-      g.arc(Math.random() * this.ancho, Math.random() * this.alto, r, 0, Math.PI * 2);
+      g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
     }
-    g.globalAlpha = 1;
   }
 
   private estallar(x: number, y: number, reducido: boolean): void {
