@@ -1,5 +1,6 @@
 import { Component, DestroyRef, afterNextRender, computed, inject, output, signal } from '@angular/core';
 import { FormularioContacto } from '../contacto/formulario';
+import { Cielo } from './cielo';
 import { LogoPipe } from '../datos/logos';
 import { Idioma, alternarTema, cambiarIdioma, contenido, idioma, tema } from '../datos/preferencias';
 import { ENLACES } from '../datos/secciones';
@@ -11,7 +12,7 @@ import { Aparecer, Contar, Iman, Reactivo } from './movimiento';
  */
 @Component({
   selector: 'app-inicio',
-  imports: [FormularioContacto, LogoPipe, Aparecer, Contar, Reactivo, Iman],
+  imports: [FormularioContacto, LogoPipe, Aparecer, Contar, Reactivo, Iman, Cielo],
   templateUrl: './inicio.html',
   styleUrl: './inicio.css',
   host: { '[class.claro]': 'tema() === "claro"' },

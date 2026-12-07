@@ -23,6 +23,9 @@
   --sombra: 0 24px 60px rgba(4, 4, 20, 0.45);
   --amarillo: #F2B620;
   display: block;
+  /* Contexto de apilado propio: el cielo (z-index -1) queda sobre este fondo y debajo del contenido */
+  position: relative;
+  z-index: 0;
   background: var(--fondo);
   color: var(--texto);
   color-scheme: dark;
@@ -327,7 +330,7 @@ h4.sin-margen { margin-top: 0; }
 .idiomas-lista dd { margin: 0; color: var(--texto-3); }
 
 /* Contacto */
-.contacto { position: relative; overflow: clip; background: var(--fondo-2); border-top: 1px solid var(--linea); padding: clamp(56px, 8vw, 100px) 0 28px; scroll-margin-top: 62px; }
+.contacto { position: relative; overflow: clip; background: color-mix(in srgb, var(--fondo-2) 72%, transparent); border-top: 1px solid var(--linea); padding: clamp(56px, 8vw, 100px) 0 28px; scroll-margin-top: 62px; }
 .contacto > .ancho { position: relative; z-index: 1; }
 .contacto.reactivo { transform: none; }
 .contacto-interior {
