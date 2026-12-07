@@ -1,14 +1,15 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, viewChild } from '@angular/core';
 import { tema } from '../datos/preferencias';
 
-interface Chispa { x: number; y: number; vx: number; vy: number; vida: number; total: number; r: number }
+interface Chispa { x: number; y: number; vx: number; vy: number; vida: number; total: number; r: number; destello: boolean }
 interface Fugaz { x: number; y: number; vx: number; vy: number; vida: number; total: number; largo: number }
 
 /** Lo que no dispara el efecto: todo lo que ya hace algo al tocarlo o tiene contenido propio. */
 const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .puerta, .ficha, .barra, app-formulario-contacto';
 
 /**
- * Cielo estrellado de fondo para la página de inicio, como la ventana del cuarto.
+ * Fondo de la página de inicio. En el tema oscuro es un cielo estrellado, como la ventana del cuarto;
+ * en el claro, luz de día: círculos de luz suaves que flotan, como sol entrando por la ventana.
  *
  * Para gastar lo mínimo tiene tres capas:
  * - las estrellas quietas se dibujan una sola vez en un canvas (y de nuevo solo si cambia el tamaño o el tema);
@@ -20,6 +21,10 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
   template: `
     <canvas #fijo class="fijo"></canvas>
     <div #foco class="foco"></div>
+    @for (b of luces; track $index) {
+      <i class="luz" [class.calida]="b.calida" [style.left.%]="b.x" [style.top.%]="b.y" [style.--tam.px]="b.tam"
+        [style.--dur.s]="b.dur" [style.--del.s]="b.del" [style.--dx.px]="b.dx" [style.--dy.px]="b.dy"></i>
+    }
     @for (e of titilantes; track $index) {
       <i class="titila" [style.left.%]="e.x" [style.top.%]="e.y" [style.--t.s]="e.t" [style.--d.s]="e.d" [style.--r.px]="e.r"></i>
     }
@@ -44,7 +49,18 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
       animation: titilar var(--t) ease-in-out var(--d) infinite;
     }
     @keyframes titilar { 0%, 100% { opacity: 0.3; scale: 0.65; } 50% { opacity: 1; scale: 1.15; } }
-    @media (prefers-reduced-motion: reduce) { .titila { animation: none; opacity: 0.7; } .foco { display: none; } }
+    /* Luz de día (solo tema claro): círculos grandes y suaves que flotan, animados solo con translate */
+    .luz {
+      display: none; position: absolute; width: var(--tam); height: var(--tam);
+      margin: calc(var(--tam) / -2) 0 0 calc(var(--tam) / -2); border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(242, 182, 32, 0.15), rgba(242, 182, 32, 0.07) 65%, rgba(242, 182, 32, 0));
+      animation: flotar var(--dur) ease-in-out var(--del) infinite alternate;
+    }
+    .luz.calida { background: radial-gradient(closest-side, rgba(232, 116, 44, 0.12), rgba(232, 116, 44, 0.05) 65%, rgba(232, 116, 44, 0)); }
+    @keyframes flotar { from { translate: 0 0; } to { translate: var(--dx) var(--dy); } }
+    :host-context(.claro) .luz { display: block; }
+    :host-context(.claro) .titila { display: none; }
+    @media (prefers-reduced-motion: reduce) { .titila, .luz { animation: none; } .titila { opacity: 0.7; } .foco { display: none; } }
   `,
 })
 export class Cielo {
@@ -59,6 +75,18 @@ export class Cielo {
     t: 2.5 + Math.random() * 4,
     d: -Math.random() * 6,
     r: 2 + Math.random() * 2.2,
+  }));
+
+  /** Círculos de luz del tema claro, en porcentaje de la pantalla. */
+  protected readonly luces = Array.from({ length: 9 }, () => ({
+    x: Math.random() * 100,
+    y: Math.random() * 100,
+    tam: 180 + Math.random() * 260,
+    dur: 18 + Math.random() * 22,
+    del: -Math.random() * 30,
+    dx: (Math.random() - 0.5) * 220,
+    dy: (Math.random() - 0.5) * 160,
+    calida: Math.random() < 0.35,
   }));
 
   private chispas: Chispa[] = [];
@@ -124,7 +152,7 @@ export class Cielo {
       let temporizador = 0;
       const programar = () => {
         temporizador = window.setTimeout(() => {
-          if (!document.hidden) this.lanzarFugaz(Math.random() * this.ancho * 0.8 + this.ancho * 0.1, Math.random() * this.alto * 0.35);
+          if (!document.hidden && tema() === 'oscuro') this.lanzarFugaz(Math.random() * this.ancho * 0.8 + this.ancho * 0.1, Math.random() * this.alto * 0.35);
           programar();
         }, 5000 + Math.random() * 7000);
       };
@@ -162,6 +190,7 @@ export class Cielo {
     const claro = tema() === 'claro';
     g.setTransform(this.escala, 0, 0, this.escala, 0, 0);
     g.clearRect(0, 0, this.ancho, this.alto);
+    if (claro) return; // de día no hay estrellas
     // Una estrella cada ~4500 px², con un mínimo y un máximo para pantallas chicas y grandes
     const cantidad = Math.max(120, Math.min(520, Math.round((this.ancho * this.alto) / 4500)));
     const color = claro ? '184, 137, 42' : '238, 236, 255';
@@ -189,14 +218,17 @@ export class Cielo {
   }
 
   private estallar(x: number, y: number, reducido: boolean): void {
-    const n = reducido ? 6 : 14;
+    const claro = tema() === 'claro';
+    const n = reducido ? 6 : claro ? 16 : 14;
     for (let i = 0; i < n; i++) {
       const angulo = (Math.PI * 2 * i) / n + Math.random() * 0.4;
       const v = reducido ? 0 : 1.2 + Math.random() * 2.2;
       const total = 40 + Math.random() * 25;
-      this.chispas.push({ x, y, vx: Math.cos(angulo) * v, vy: Math.sin(angulo) * v, vida: total, total, r: 1 + Math.random() * 1.6 });
+      // De día, algunas chispas son destellos de cuatro puntas
+      const destello = claro && Math.random() < 0.4;
+      this.chispas.push({ x, y, vx: Math.cos(angulo) * v, vy: Math.sin(angulo) * v, vida: total, total, r: destello ? 4 + Math.random() * 3 : 1 + Math.random() * 1.6, destello });
     }
-    if (!reducido) this.lanzarFugaz(x, y);
+    if (!reducido && !claro) this.lanzarFugaz(x, y);
     this.animar();
   }
 
@@ -252,7 +284,17 @@ export class Cielo {
         const a = s.vida / s.total;
         g.fillStyle = `rgba(${nucleo}, ${a})`;
         g.beginPath();
-        g.arc(s.x, s.y, s.r * (0.5 + a * 0.5), 0, Math.PI * 2);
+        if (s.destello) {
+          // Destello de cuatro puntas
+          const r = s.r * (0.4 + a * 0.6);
+          g.moveTo(s.x, s.y - r);
+          g.quadraticCurveTo(s.x, s.y, s.x + r, s.y);
+          g.quadraticCurveTo(s.x, s.y, s.x, s.y + r);
+          g.quadraticCurveTo(s.x, s.y, s.x - r, s.y);
+          g.quadraticCurveTo(s.x, s.y, s.x, s.y - r);
+        } else {
+          g.arc(s.x, s.y, s.r * (0.5 + a * 0.5), 0, Math.PI * 2);
+        }
         g.fill();
       }
 
