@@ -1,5 +1,5 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, effect, input, output, signal, viewChild, viewChildren } from '@angular/core';
-import { contenido } from '../datos/preferencias';
+import { contenido, tema } from '../datos/preferencias';
 import { SeccionId } from '../datos/secciones';
 import type { CuartoEscena, Etiqueta, Modo } from './cuarto-escena';
 
@@ -12,6 +12,10 @@ export class Escena implements AfterViewInit, OnDestroy {
   readonly seleccionado = input<SeccionId | null>(null);
   readonly modo = input<Modo>('afuera');
   readonly margen = input<{ derecha: number; abajo: number }>({ derecha: 0, abajo: 0 });
+  /** Llegar de día: la casa se ve por fuera y se abre para mostrar el cuarto. */
+  readonly casa = input(false);
+  /** Terminó la llegada (o no había). */
+  readonly llego = output<void>();
   readonly elegir = output<SeccionId>();
   readonly sinWebgl = output<void>();
   readonly caminar = output<void>();
@@ -38,12 +42,18 @@ export class Escena implements AfterViewInit, OnDestroy {
       const m = this.margen();
       this.escena?.fijarMargen(m.derecha, m.abajo);
     });
+    // De día el cuarto tiene luz de sol y la ventana muestra el cielo celeste
+    effect(() => {
+      const dia = tema() === 'claro';
+      this.escena?.fijarDia(dia);
+    });
   }
 
   async ngAfterViewInit(): Promise<void> {
     if (!this.hayWebgl()) {
       this.cargando.set(false);
       this.sinWebgl.emit();
+      this.llego.emit();
       return;
     }
     // Las texturas del póster y la plaquita usan las fuentes del sitio: las esperamos un momento.
@@ -62,7 +72,10 @@ export class Escena implements AfterViewInit, OnDestroy {
       alElegir: (id) => this.elegir.emit(id),
       alDibujar: (e) => this.moverEtiquetas(e),
       alCaminar: () => this.caminar.emit(),
+      alLlegar: () => this.llego.emit(),
+      casa: this.casa() && !reducido,
     });
+    this.escena.fijarDia(tema() === 'claro');
     const m = this.margen();
     this.escena.fijarMargen(m.derecha, m.abajo);
     this.escena.fijarModo(this.modo());

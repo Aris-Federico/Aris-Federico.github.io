@@ -217,6 +217,8 @@ export const ES = {
     },
     inicio: {
       secciones: 'Secciones',
+      ruta: 'Recorrido por la página',
+      rutaInicio: 'Inicio',
       nav: { proyectos: 'Proyectos', trabajo: 'Cómo trabajo', stack: 'Stack', formacion: 'Formación', contacto: 'Contacto' },
       contactame: 'Contactame',
       puertaTitulo: 'Recorré mi cuarto en 3D',
@@ -269,6 +271,7 @@ export const ES = {
       sinEmpresa: 'No la indicó',
     },
     cuarto: {
+      volverBoton: 'Versión simple',
       volver: 'Volver a la versión simple, sin 3D',
       volverCorto: 'Volver a la versión simple',
       rolExtra: 'Java, Spring Boot y Angular',

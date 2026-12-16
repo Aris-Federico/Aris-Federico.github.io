@@ -5,6 +5,59 @@
   color-scheme: dark;
 }
 
+/*
+ * Colores compartidos por el cuarto y sus ventanas, los mismos de la página de inicio.
+ * Noche por defecto; de día cuando el documento tiene data-tema="claro".
+ */
+:root {
+  --c-fondo: #12132A;
+  --c-solida: #1B1C3D;
+  --c-superficie: rgba(27, 28, 61, 0.84);
+  --c-vidrio: rgba(22, 23, 50, 0.62);
+  --c-boton: #25274F;
+  --c-bloque: rgba(255, 255, 255, 0.05);
+  --c-bloque-hover: rgba(255, 255, 255, 0.09);
+  --c-linea: rgba(255, 255, 255, 0.1);
+  --c-linea-fuerte: rgba(255, 255, 255, 0.22);
+  --c-texto: #F3F1FF;
+  --c-texto-2: #C6C2E8;
+  --c-texto-3: #9591C0;
+  --c-chip: #25274F;
+  --c-chip-fuerte: #F3F1FF;
+  --c-chip-fuerte-texto: #17151F;
+  --c-verde-fondo: rgba(31, 203, 126, 0.14);
+  --c-verde: #7CE8B2;
+  --c-naranja-fondo: rgba(242, 140, 60, 0.16);
+  --c-naranja: #FFB27A;
+  --c-amarillo-fondo: rgba(242, 182, 32, 0.16);
+  --c-amarillo-texto: #FFD772;
+  --c-sombra: 0 24px 60px rgba(4, 4, 20, 0.45);
+}
+html[data-tema="claro"] {
+  --c-fondo: #FBFAF7;
+  --c-solida: #FFFFFF;
+  --c-superficie: rgba(255, 255, 255, 0.86);
+  --c-vidrio: rgba(255, 255, 255, 0.7);
+  --c-boton: #FFFFFF;
+  --c-bloque: #F3F0EA;
+  --c-bloque-hover: #ECE7DD;
+  --c-linea: #E8E3DA;
+  --c-linea-fuerte: #CFC8BB;
+  --c-texto: #17151F;
+  --c-texto-2: #4E485C;
+  --c-texto-3: #7A7488;
+  --c-chip: #F3F0EA;
+  --c-chip-fuerte: #1B1530;
+  --c-chip-fuerte-texto: #FFFFFF;
+  --c-verde-fondo: #E3F4EA;
+  --c-verde: #127A4B;
+  --c-naranja-fondo: #FDEBDD;
+  --c-naranja: #B4500F;
+  --c-amarillo-fondo: #FDF0CC;
+  --c-amarillo-texto: #7A5300;
+  --c-sombra: 0 20px 50px rgba(40, 30, 10, 0.14);
+}
+
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; }
 body {

@@ -1,13 +1,14 @@
 import { Component, computed, output, signal } from '@angular/core';
 import { Escena } from '../escena/escena';
 import { Panel } from '../panel/panel';
-import { contenido } from '../datos/preferencias';
+import { Cielo } from '../inicio/cielo';
+import { Idioma, alternarTema, cambiarIdioma, contenido, idioma, tema } from '../datos/preferencias';
 import { ENLACES, SeccionId } from '../datos/secciones';
 import type { Modo } from '../escena/cuarto-escena';
 
 @Component({
   selector: 'app-cuarto',
-  imports: [Escena, Panel],
+  imports: [Escena, Panel, Cielo],
   templateUrl: './cuarto.html',
   styleUrl: './cuarto.css',
   host: { '(window:resize)': 'medir()' },
@@ -17,6 +18,15 @@ export class Cuarto {
   readonly salir = output<void>();
 
   protected readonly enlaces = ENLACES;
+  protected readonly tema = tema;
+  protected readonly idioma = idioma;
+  /** De día se llega a la casa: se ve por fuera y se abre para mostrar el cuarto. */
+  protected readonly conCasa = tema() === 'claro' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Mientras dura la llegada, la interfaz espera para aparecer. */
+  protected readonly llegando = signal(this.conCasa);
+
+  protected cambiarIdioma(nuevo: Idioma): void { cambiarIdioma(nuevo); }
+  protected alternarTema(): void { alternarTema(); }
   protected get perfil() { return contenido().perfil; }
   protected get secciones() { return contenido().secciones; }
   protected get ui() { return contenido().ui; }

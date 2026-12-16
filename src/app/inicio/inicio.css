@@ -89,6 +89,37 @@ p { text-wrap: pretty; }
 }
 @keyframes avance { to { scale: 1 1; } }
 
+/* Entrada al cuarto: todo el contenido se aleja y queda solo el viaje */
+:host > :not(app-cielo) { transition: opacity 0.55s ease, scale 0.7s cubic-bezier(0.4, 0, 0.2, 1), filter 0.55s ease; }
+:host(.saliendo) > :not(app-cielo) { opacity: 0; scale: 0.97; filter: blur(6px); pointer-events: none; }
+
+/* Ruta del viaje: una constelación a la izquierda, una estrella por sección.
+   Solo en pantallas anchas, donde sobra margen al costado del contenido. */
+.ruta { display: none; }
+@media (min-width: 1380px) {
+  .ruta {
+    position: fixed; left: clamp(18px, calc((100vw - 1140px) / 2 - 150px), 64px); top: 50%; z-index: 4; translate: 0 -50%;
+    display: grid; gap: 30px; padding: 6px 0;
+  }
+  .ruta-linea { position: absolute; left: 5px; z-index: -1; top: 12px; bottom: 12px; width: 1px; background: var(--linea-fuerte); }
+  .ruta-avance {
+    position: absolute; inset: 0; background: linear-gradient(180deg, #F2B620, #E8742C);
+    transform-origin: 50% 0; scale: 1 var(--avance, 0); transition: scale 0.25s linear;
+    box-shadow: 0 0 10px rgba(242, 182, 32, 0.55);
+  }
+  .ruta a { position: relative; display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--texto-3); font-size: 13px; font-weight: 600; }
+  .ruta i {
+    width: 11px; height: 11px; border-radius: 50%; flex: none; background: var(--fondo); border: 1px solid var(--linea-fuerte);
+    transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s, scale 0.3s;
+  }
+  .ruta a span { opacity: 0; translate: -6px 0; transition: opacity 0.25s, translate 0.25s; white-space: nowrap; }
+  .ruta a.pasada i { background: #F2B620; border-color: #F2B620; }
+  .ruta a.activa i { background: #FFE6A3; border-color: #F2B620; scale: 1.35; box-shadow: 0 0 0 4px rgba(242, 182, 32, 0.18), 0 0 18px 4px rgba(242, 182, 32, 0.55); }
+  .ruta a.activa span, .ruta a:hover span, .ruta a:focus-visible span { opacity: 1; translate: 0 0; color: var(--texto); }
+  .ruta a:hover i { border-color: #F2B620; }
+  :host(.claro) .ruta i { background: #FFFFFF; }
+}
+
 /* Portada */
 .portada { position: relative; overflow: clip; padding: clamp(40px, 6vw, 80px) 0 clamp(30px, 4vw, 48px); }
 .portada > .ancho { position: relative; z-index: 1; }
@@ -130,6 +161,16 @@ h1 { font: 800 clamp(50px, 7.4vw, 100px)/0.9 var(--titulos); letter-spacing: -0.
 .boton.oscuro:hover { opacity: 0.9; }
 
 /* Tarjetas: un brillo sigue al cursor y algunas se inclinan apenas */
+/* En el tema oscuro las superficies dejan ver un poco del espacio de atrás */
+:host(:not(.claro)) { --superficie: rgba(27, 28, 61, 0.84); }
+:host(:not(.claro)) .barra { background: rgba(18, 19, 42, 0.72); backdrop-filter: blur(14px) saturate(1.2); }
+:host(:not(.claro)) .firma { color: var(--texto-2); text-shadow: 0 1px 3px rgba(6, 8, 24, 0.9), 0 0 14px rgba(6, 8, 24, 0.9); }
+:host(.claro) { --superficie: rgba(255, 255, 255, 0.86); }
+/* Lo que va escrito directo sobre el cielo de día lleva un poco más de contraste */
+:host(.claro) .bloque > .bajada, :host(.claro) .contacto .bajada, :host(.claro) .firma { color: var(--texto-2); text-shadow: 0 1px 10px rgba(255, 255, 255, 0.75); }
+:host(.claro) .barra { background: rgba(251, 250, 247, 0.74); backdrop-filter: blur(14px) saturate(1.2); }
+:host(.claro) .contacto { background: linear-gradient(180deg, rgba(251, 250, 247, 0.6), transparent 70%); }
+:host(:not(.claro)) .contacto { background: linear-gradient(180deg, rgba(22, 23, 52, 0.55), transparent 70%); }
 .tarjeta { position: relative; background-color: var(--superficie); border: 1px solid var(--linea); border-radius: 22px; transition: border-color 0.25s, box-shadow 0.25s; }
 .reactivo { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.3s ease-out, border-color 0.25s, box-shadow 0.25s; }
 .tarjeta.reactivo:hover {
@@ -196,8 +237,13 @@ h4.sin-margen { margin-top: 0; }
 .contenido p { line-height: 1.6; }
 
 /* Aparición al hacer scroll */
-.aparece { opacity: 0; translate: 0 26px; transition: opacity 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--retraso, 0ms), translate 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--retraso, 0ms), transform 0.3s ease-out, border-color 0.25s, box-shadow 0.25s; }
-.aparece.visible { opacity: 1; translate: 0 0; }
+.aparece {
+  opacity: 0; translate: 0 26px; scale: 0.96; filter: blur(6px);
+  transition: opacity 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) var(--retraso, 0ms), translate 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) var(--retraso, 0ms),
+    scale 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) var(--retraso, 0ms), filter 0.9s ease-out var(--retraso, 0ms), transform 0.3s ease-out, border-color 0.25s, box-shadow 0.25s;
+}
+/* Al llegar a una sección, el contenido se acerca desde la profundidad, como el resto del espacio */
+.aparece.visible { opacity: 1; translate: 0 0; scale: 1; filter: none; }
 
 .proyecto { padding: clamp(20px, 3.4vw, 38px); margin-top: 22px; }
 .proyecto-cabecera { display: flex; justify-content: space-between; gap: 16px; align-items: start; margin-bottom: 24px; }
@@ -355,7 +401,7 @@ h4.sin-margen { margin-top: 0; }
 .arriba.visible { opacity: 1; translate: 0 0; pointer-events: auto; }
 .arriba:hover { background: var(--amarillo); color: #1B1530; border-color: var(--amarillo); }
 .arriba svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.firma { margin-top: clamp(44px, 6vw, 76px); padding-top: 18px; border-top: 1px solid var(--linea); font-size: 13.5px; color: var(--texto-3); }
+.firma { position: relative; text-shadow: 0 1px 8px rgba(6, 8, 24, 0.8); margin-top: clamp(44px, 6vw, 76px); padding-top: 18px; border-top: 1px solid var(--linea); font-size: 13.5px; color: var(--texto-3); }
 
 @media (max-width: 1040px) {
   .barra nav { display: none; }
@@ -381,7 +427,7 @@ h4.sin-margen { margin-top: 0; }
   .barra-interior { gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .entra, .aparece { animation: none; opacity: 1; translate: none; filter: none; }
+  .entra, .aparece { animation: none; opacity: 1; translate: none; scale: none; filter: none; }
   .puerta:hover::before { animation: none; }
   .iman { transform: none; }
   .reactivo { transform: none; }
