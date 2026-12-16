@@ -34,6 +34,7 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
       <i class="titila" [style.left.%]="e.x" [style.top.%]="e.y" [style.--t.s]="e.t" [style.--d.s]="e.d" [style.--r.px]="e.r"></i>
     }
     <canvas #efectos class="efectos"></canvas>
+    <div #velo class="velo"></div>
   `,
   styles: `
     :host { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; --estrella: #F3F1FF; --brillo-estrella: 242, 182, 32; }
@@ -46,7 +47,11 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
     @keyframes amanecer { from { opacity: 0; } }
     :host(.con-espacio) .fijo, :host(.con-espacio) .titila { display: none; }
     :host(.con-espacio) .foco { --foco: rgba(150, 140, 255, 0.13); }
-    :host-context(.claro) .nebulosa, :host-context(.claro) .estrellas { display: none; }
+    :host-context(.claro) .foco { --foco: rgba(255, 226, 160, 0.34); }
+    :host(.con-espacio) .luz { display: none !important; }
+    /* Al entrar al cuarto, la pantalla se funde con el color del cuarto */
+    .velo { position: absolute; inset: 0; background: #17182E; opacity: 0; }
+    .velo.cubre { opacity: 1; }
     /* Círculo de luz que sigue al cursor por toda la página; se mueve con translate, que no obliga a repintar */
     .foco {
       position: absolute; left: 0; top: 0; width: 760px; height: 760px; border-radius: 50%;
@@ -79,6 +84,7 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
 export class Cielo {
   private readonly fijo = viewChild.required<ElementRef<HTMLCanvasElement>>('fijo');
   private readonly nebulosa = viewChild.required<ElementRef<HTMLCanvasElement>>('nebulosa');
+  private readonly velo = viewChild.required<ElementRef<HTMLDivElement>>('velo');
   private readonly estrellas = viewChild.required<ElementRef<HTMLCanvasElement>>('estrellas');
   private espacio: Espacio | null = null;
   private conEspacio = false;
@@ -228,16 +234,28 @@ export class Cielo {
     }
   }
 
-  /** Prende el espacio en el tema oscuro y lo apaga (sin gastar nada) en el claro. */
+  /** Prende el viaje: el espacio en el tema oscuro y el cielo de día en el claro. */
   private encenderEspacio(): void {
     const e = this.espacio;
     if (!e) return;
-    const oscuro = tema() !== 'claro';
-    this.conEspacio = oscuro;
-    this.host.classList.toggle('con-espacio', oscuro);
-    if (!oscuro) e.detener();
-    else if (this.reducido) e.quieto();
+    e.cambiarModo(tema() === 'claro' ? 'dia' : 'noche');
+    this.conEspacio = true;
+    this.host.classList.add('con-espacio');
+    if (this.reducido) e.quieto();
     else e.iniciar();
+  }
+
+  /**
+   * Animación para entrar al cuarto: de noche, zambullirse en el planeta de abajo; de día, atravesar
+   * las nubes. Al final la pantalla queda del color del cuarto. Con "reducir movimiento" no hay animación.
+   */
+  async aterrizar(): Promise<void> {
+    if (this.reducido || !this.espacio || !this.conEspacio) return;
+    const dura = tema() === 'claro' ? 1700 : 2300;
+    const velo = this.velo().nativeElement;
+    velo.style.transition = `opacity ${Math.round(dura * 0.3)}ms ease-in ${Math.round(dura * 0.7)}ms`;
+    requestAnimationFrame(() => velo.classList.add('cubre'));
+    await this.espacio.aterrizar(dura);
   }
 
   private dibujarFijas(): void {

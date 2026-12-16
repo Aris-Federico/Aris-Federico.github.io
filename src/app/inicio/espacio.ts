@@ -1,67 +1,52 @@
 /**
- * Fondo de espacio profundo para el tema oscuro, hecho con WebGL y sin librerías.
+ * Fondo de la página de inicio hecho con WebGL y sin librerías. Bajar por la página es viajar:
+ * cada sección es una parada (ver `DESTINOS`) y entre una y otra cambia el cielo.
  *
- * Bajar por la página es viajar: cada sección es una parada con su propio cielo (ver `DESTINOS`).
- * Entre una y otra cambian los colores del gas, gira la banda de la Vía Láctea y aparece o se va
- * el astro de esa parada (un planeta con anillos, una galaxia, el planeta "hogar" del contacto…).
+ * - De noche (tema oscuro) es el espacio: una nebulosa con la Vía Láctea que cambia de color y gira,
+ *   y estrellas en 3D; las cercanas se acercan a la cámara y, si el viaje va rápido, dejan estela.
+ *   En la última parada asoma abajo el planeta hogar.
+ * - De día (tema claro) es un viaje por el día: el cielo va del amanecer al atardecer y se atraviesan
+ *   capas de nubes con profundidad.
  *
- * Son dos canvas:
- * - la nebulosa, a baja resolución porque es todo difuso y solo unas pocas veces por segundo;
- * - las estrellas y los astros, a resolución completa. Las estrellas son puntos en 3D: las lejanas
- *   casi no se mueven y las cercanas se acercan a la cámara; si el viaje va rápido dejan estela.
+ * Entrar al cuarto (`aterrizar`) es zambullirse en el planeta de noche, o atravesar las nubes de día.
  *
- * Si el navegador no tiene WebGL, `crear()` devuelve null y el componente usa el cielo estático.
+ * Son dos canvas: el cielo (nebulosa o día), a baja resolución porque es todo difuso, y las estrellas
+ * y el planeta a resolución completa. Si no hay WebGL, `crear()` devuelve null y queda el fondo estático.
  */
 
 // ---------- Destinos: una parada por sección, en el mismo orden que la página ----------
 
 type Color = [number, number, number];
-interface Astro {
-  /** 1 planeta con anillos, 2 planeta helado, 3 galaxia espiral, 4 planeta hogar (horizonte abajo) */
-  tipo: number;
-  /** Centro en "alturas de pantalla": y va de -1 (abajo) a 1 (arriba); x se mide desde el borde según `lado`. */
-  x: number;
-  y: number;
-  lado: -1 | 0 | 1;
-  radio: number;
-  color: Color;
-  color2: Color;
-}
 interface Destino {
+  // Noche
   gasA: Color;
   gasB: Color;
   rosa: number;
   ambar: number;
   giro: number;
-  astro: Astro | null;
+  // Día: color del cielo arriba y en el horizonte, y dónde está el sol (y de -0.5 a 0.5)
+  arriba: Color;
+  horizonte: Color;
+  sol: [number, number];
 }
 
 export const DESTINOS: Destino[] = [
-  // Portada: la Vía Láctea
-  { gasA: [0.3, 0.2, 0.66], gasB: [0.06, 0.26, 0.5], rosa: 0.55, ambar: 0.45, giro: 0, astro: null },
-  // Proyectos: un gigante gaseoso con anillos, cálido como Pinatech
-  {
-    gasA: [0.5, 0.22, 0.16], gasB: [0.24, 0.14, 0.42], rosa: 0.45, ambar: 0.95, giro: 0.45,
-    astro: { tipo: 1, x: 0.18, y: 0.3, lado: 1, radio: 0.36, color: [0.86, 0.55, 0.3], color2: [0.55, 0.28, 0.2] },
-  },
-  // Cómo trabajo: un planeta helado, frío y ordenado
-  {
-    gasA: [0.05, 0.34, 0.46], gasB: [0.12, 0.2, 0.52], rosa: 0.12, ambar: 0.2, giro: -0.35,
-    astro: { tipo: 2, x: 0.3, y: -0.42, lado: 1, radio: 0.2, color: [0.82, 0.92, 0.98], color2: [0.45, 0.62, 0.8] },
-  },
-  // Stack: una galaxia espiral, muchas piezas girando juntas
-  {
-    gasA: [0.1, 0.16, 0.55], gasB: [0.05, 0.1, 0.32], rosa: 0.2, ambar: 0.3, giro: 0.9,
-    astro: { tipo: 3, x: 0.55, y: 0.52, lado: 1, radio: 0.42, color: [0.62, 0.72, 1.0], color2: [1.0, 0.85, 0.6] },
-  },
-  // Formación: una nube rosada donde nacen estrellas
-  { gasA: [0.62, 0.16, 0.42], gasB: [0.32, 0.16, 0.62], rosa: 1.25, ambar: 0.5, giro: 0.2, astro: null },
-  // Contacto: llegar a casa, un planeta azul con el amanecer en el borde
-  {
-    gasA: [0.3, 0.2, 0.66], gasB: [0.4, 0.22, 0.42], rosa: 0.5, ambar: 0.8, giro: -0.6,
-    astro: { tipo: 4, x: 0.25, y: -2.72, lado: 0, radio: 2.35, color: [0.16, 0.42, 0.78], color2: [0.95, 0.62, 0.3] },
-  },
+  // Portada: la Vía Láctea / el amanecer
+  { gasA: [0.3, 0.2, 0.66], gasB: [0.06, 0.26, 0.5], rosa: 0.55, ambar: 0.45, giro: 0, arriba: [0.7, 0.79, 0.95], horizonte: [1.0, 0.86, 0.76], sol: [-0.7, -0.32] },
+  // Proyectos: gas cálido / la mañana
+  { gasA: [0.5, 0.22, 0.16], gasB: [0.24, 0.14, 0.42], rosa: 0.45, ambar: 0.95, giro: 0.45, arriba: [0.6, 0.78, 0.98], horizonte: [0.98, 0.94, 0.88], sol: [-0.45, 0.08] },
+  // Cómo trabajo: azul frío / el mediodía
+  { gasA: [0.05, 0.34, 0.46], gasB: [0.12, 0.2, 0.52], rosa: 0.12, ambar: 0.2, giro: -0.35, arriba: [0.5, 0.72, 0.98], horizonte: [0.9, 0.95, 1.0], sol: [0.0, 0.36] },
+  // Stack: azul profundo / la tarde
+  { gasA: [0.1, 0.16, 0.55], gasB: [0.05, 0.1, 0.32], rosa: 0.2, ambar: 0.3, giro: 0.9, arriba: [0.56, 0.73, 0.96], horizonte: [1.0, 0.93, 0.82], sol: [0.4, 0.18] },
+  // Formación: una nube rosada donde nacen estrellas / la hora dorada
+  { gasA: [0.62, 0.16, 0.42], gasB: [0.32, 0.16, 0.62], rosa: 1.25, ambar: 0.5, giro: 0.2, arriba: [0.66, 0.68, 0.9], horizonte: [1.0, 0.8, 0.6], sol: [0.68, -0.08] },
+  // Contacto: llegar a casa / el atardecer
+  { gasA: [0.3, 0.2, 0.66], gasB: [0.4, 0.22, 0.42], rosa: 0.5, ambar: 0.8, giro: -0.6, arriba: [0.52, 0.52, 0.8], horizonte: [1.0, 0.66, 0.5], sol: [0.8, -0.36] },
 ];
+
+/** El planeta hogar, en "alturas de pantalla" (y de -1 abajo a 1 arriba). */
+const HOGAR = { x: 0.25, y: -2.72, radio: 2.35, color: [0.16, 0.42, 0.78] as Color, amanecer: [0.95, 0.62, 0.3] as Color };
 
 // ---------- Shaders ----------
 
@@ -121,15 +106,60 @@ void main() {
   vec3 col = fondo;
   float densidad = f * f * 1.6;
   col += mix(uGasB, uGasA, clamp(q.x * 1.3 - 0.1, 0.0, 1.0)) * densidad * (0.3 + 0.9 * banda) * 0.85;
-  // Regiones de gas encendido (rosadas)
   col += vec3(0.56, 0.15, 0.42) * smoothstep(0.55, 0.85, f) * smoothstep(0.4, 0.8, r.y) * (banda * 0.6 + 0.25) * uRosa;
-  // Brillo lechoso de millones de estrellas que no se distinguen
   float leche = banda * 0.10 + lineaBanda * 0.12 + nucleo * 0.22;
   col += vec3(0.66, 0.63, 0.82) * leche * (0.55 + 0.9 * fbm(p * 7.0));
   col += vec3(0.90, 0.58, 0.26) * (pow(f, 3.0) * banda * 0.45 + nucleo * 0.16) * uAmbar;
   col *= 1.0 - polvo * (banda * 0.72 + nucleo * 0.2);
   col *= 1.0 - 0.30 * dot(uv, uv);
   col = mix(fondo, col, uBrillo);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+/** Cielo de día: degradé con sol y tres capas de nubes a distinta distancia. */
+const FRAG_DIA = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uT;
+uniform float uViaje;
+uniform vec3 uArriba;
+uniform vec3 uHorizonte;
+uniform vec2 uSol;
+uniform float uZoom;
+uniform float uSuave;
+${RUIDO}
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  float h = clamp(uv.y + 0.5, 0.0, 1.0);
+  vec3 col = mix(uHorizonte, uArriba, smoothstep(0.0, 1.0, h));
+
+  // Sol: un disco suave y un resplandor grande alrededor
+  float ds = length(uv - uSol);
+  vec3 luzSol = vec3(1.0, 0.88, 0.66);
+  col += luzSol * (exp(-ds * 4.5) * 0.32 + smoothstep(0.075, 0.05, ds) * 0.55);
+
+  // Tres capas de nubes: las cercanas se mueven más con el viaje y, al entrar al cuarto, se agrandan más rápido
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float cerca = 1.0 + fk;
+    float acercar = 1.0 + uZoom * uZoom * (3.0 + fk * 5.0);
+    vec2 p = uv / acercar;
+    p = p * vec2(1.1, 2.6) * (1.0 + fk * 0.45) + vec2(uT * 0.006 * cerca + fk * 17.3, uViaje * (0.5 + fk * 0.6));
+    float n = fbm(p);
+    float nube = smoothstep(0.5 - fk * 0.02, 0.78, n);
+    // Más arriba hay menos nubes; la capa cercana ocupa más pantalla
+    nube *= smoothstep(-0.7, 0.2 + fk * 0.25, 0.25 - uv.y * (0.9 - fk * 0.3)) * (0.55 + fk * 0.2);
+    // Iluminadas desde el lado del sol
+    float relieve = fbm(p + normalize(uSol - uv + 1e-4) * 0.08) - n;
+    vec3 colNube = mix(mix(uHorizonte, vec3(1.0), 0.6), vec3(1.0, 0.99, 0.97), clamp(0.6 + relieve * 6.0, 0.0, 1.0));
+    col = mix(col, colNube, nube);
+  }
+
+  // Al atravesar las nubes todo se vuelve blanco
+  col = mix(col, vec3(1.0), smoothstep(0.45, 0.95, uZoom) * 0.85);
+  // Suavizado hacia el crema de la página para que el contenido se lea bien
+  col = mix(vec3(0.984, 0.98, 0.969), col, uSuave);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -230,113 +260,60 @@ void main() {
 }
 `;
 
-const VERT_ASTRO = `
+const VERT_PLANETA = `
 attribute vec2 aPos;
 uniform vec2 uCentro;
 uniform float uRadio;
-uniform float uExt;
 uniform vec2 uAspecto;
 varying vec2 vP;
 void main() {
-  vP = aPos * uExt;
+  vP = aPos * 1.35;
   gl_Position = vec4((uCentro + vP * uRadio) * uAspecto, 0.0, 1.0);
 }
 `;
 
-const FRAG_ASTRO = `
+/** El planeta hogar: océanos, continentes y nubes, con atmósfera y el amanecer asomando por el borde. */
+const FRAG_PLANETA = `
 precision highp float;
 varying vec2 vP;
-uniform float uTipo;
 uniform vec3 uColor;
-uniform vec3 uColor2;
+uniform vec3 uAmanecer;
 uniform float uVis;
 uniform float uT;
-uniform float uExt;
+uniform float uDetalle;
 ${RUIDO}
-
-// Esfera iluminada desde arriba a la izquierda, con oscurecimiento del borde y atmósfera
-vec4 planeta(vec2 p, vec3 superficie, vec3 aire, float grosorAire) {
+void main() {
+  vec2 p = vP;
   float r = length(p);
   vec3 luz = normalize(vec3(-0.55, 0.6, 0.6));
+  vec3 aire = vec3(0.38, 0.62, 1.0);
+  // Al acercarse se ven detalles más chicos del terreno y las nubes
+  vec2 pt = p * sqrt(uDetalle);
   vec4 res = vec4(0.0);
   if (r < 1.0) {
     vec3 n = vec3(p, sqrt(1.0 - r * r));
+    float tierra = smoothstep(0.52, 0.58, fbm(pt * 2.2 + 11.0));
+    vec3 sup = mix(uColor, vec3(0.22, 0.36, 0.2), tierra);
+    float nubes = smoothstep(0.5, 0.8, fbm(pt * 3.5 + vec2(uT * 0.004, 0.0)));
+    sup = mix(sup, vec3(0.92, 0.94, 1.0), nubes * 0.85);
     float difusa = clamp(dot(n, luz), 0.0, 1.0);
-    float borde = pow(n.z, 0.35);
-    vec3 col = superficie * (0.035 + difusa * 1.05) * borde;
-    // Atmósfera iluminada sobre el lado del sol
+    vec3 col = sup * (0.035 + difusa * 1.05) * pow(n.z, 0.35);
     col += aire * pow(1.0 - n.z, 2.5) * (0.25 + difusa) * 0.9;
     res = vec4(col, 1.0);
   }
-  // Halo de la atmósfera por fuera del disco
-  float halo = exp(-max(r - 1.0, 0.0) * grosorAire) * smoothstep(0.98, 1.0, r);
+  // Halo de la atmósfera por fuera del disco, más fuerte del lado del sol
+  float halo = exp(-max(r - 1.0, 0.0) * 9.0) * smoothstep(0.98, 1.0, r);
   float lado = clamp(dot(normalize(p + 1e-4), normalize(vec2(-0.55, 0.6))) * 0.5 + 0.6, 0.0, 1.0);
-  vec3 ch = aire * halo * lado * 0.8;
-  res.rgb += ch * (1.0 - res.a);
+  res.rgb += aire * halo * lado * 0.8 * (1.0 - res.a);
   res.a = max(res.a, halo * lado * 0.8);
-  return res;
-}
-
-void main() {
-  vec2 p = vP;
-  vec4 res = vec4(0.0);
-
-  if (uTipo < 1.5) {
-    // Gigante gaseoso con anillos
-    float ang = -0.32;
-    mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-    vec2 pr = rot * p;
-    float bandas = 0.5 + 0.5 * sin(pr.y * 13.0 + fbm(pr * vec2(1.5, 6.0) + uT * 0.01) * 4.0);
-    vec3 sup = mix(uColor2, uColor, bandas);
-    vec4 cuerpo = planeta(p, sup, vec3(1.0, 0.75, 0.5), 14.0);
-    vec2 q = vec2(pr.x, pr.y / 0.24);
-    float rr = length(q);
-    float anillo = smoothstep(1.32, 1.38, rr) * (1.0 - smoothstep(2.2, 2.28, rr));
-    anillo *= 0.35 + 0.65 * (0.5 + 0.5 * sin(rr * 46.0)) * (0.6 + 0.4 * ruido(vec2(rr * 30.0, 0.0)));
-    anillo *= 1.0 - smoothstep(1.86, 1.9, rr) * (1.0 - smoothstep(1.93, 1.97, rr)) * 0.85;
-    vec3 colAnillo = mix(uColor, vec3(0.95, 0.86, 0.72), 0.5) * (0.55 + 0.45 * smoothstep(-1.0, 1.0, -pr.x));
-    vec4 an = vec4(colAnillo * anillo * 0.85, anillo * 0.85);
-    if (pr.y < 0.0) { res = an + cuerpo * (1.0 - an.a); }
-    else { res = cuerpo + an * (1.0 - cuerpo.a); }
-  } else if (uTipo < 2.5) {
-    // Planeta helado: casquetes y grietas claras
-    float n = fbm(p * 3.2 + 4.0);
-    vec3 sup = mix(uColor2, uColor, smoothstep(0.35, 0.7, n));
-    sup = mix(sup, vec3(0.95, 0.98, 1.0), smoothstep(0.62, 0.9, abs(p.y)));
-    res = planeta(p, sup, vec3(0.55, 0.75, 1.0), 10.0);
-  } else if (uTipo < 3.5) {
-    // Galaxia espiral inclinada
-    float ang = 0.55;
-    mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-    vec2 q = rot * p;
-    q.y /= 0.42;
-    float rr = length(q);
-    float th = atan(q.y, q.x);
-    float brazos = 0.5 + 0.5 * cos(2.0 * (th - log(rr + 0.04) * 2.8 + uT * 0.004));
-    float polvo = fbm(q * 4.0 + 7.0);
-    float dens = exp(-rr * 2.4) * (0.25 + 0.95 * pow(brazos, 3.0) * (0.6 + 0.6 * polvo));
-    float nucleo = exp(-rr * rr * 30.0);
-    vec3 col = uColor * dens * 1.3 + uColor2 * nucleo * 1.6;
-    float a = clamp(dens * 1.1 + nucleo, 0.0, 1.0);
-    res = vec4(col, a);
-  } else {
-    // Planeta hogar: océanos, continentes y nubes, con el amanecer en el borde
-    float tierra = smoothstep(0.52, 0.58, fbm(p * 2.2 + 11.0));
-    vec3 sup = mix(uColor, vec3(0.22, 0.36, 0.2), tierra);
-    float nubes = smoothstep(0.5, 0.8, fbm(p * 3.5 + vec2(uT * 0.004, 0.0)));
-    sup = mix(sup, vec3(0.92, 0.94, 1.0), nubes * 0.85);
-    res = planeta(p, sup, vec3(0.38, 0.62, 1.0), 9.0);
-    // Sol asomando por el borde
-    float r = length(p);
-    vec2 sol = normalize(vec2(-0.55, 0.6));
-    float cerca = exp(-length(p - sol) * 7.0) * smoothstep(0.9, 1.02, r) * (1.0 - smoothstep(1.0, 1.2, r));
-    res.rgb += uColor2 * cerca * 1.4;
-    res.a = max(res.a, clamp(cerca * 1.2, 0.0, 1.0));
-  }
-
-  // Se apaga antes de llegar al borde del rectángulo, para que nunca se note el recorte
-  float bordeQuad = 1.0 - smoothstep(0.82, 1.0, max(abs(vP.x), abs(vP.y)) / uExt);
-  gl_FragColor = res * uVis * bordeQuad;
+  // El sol asomando por el borde
+  vec2 sol = normalize(vec2(-0.55, 0.6));
+  float brillo = exp(-length(p - sol) * 7.0) * smoothstep(0.9, 1.02, r) * (1.0 - smoothstep(1.0, 1.2, r));
+  res.rgb += uAmanecer * brillo * 1.4;
+  res.a = max(res.a, clamp(brillo * 1.2, 0.0, 1.0));
+  // Se apaga antes del borde del rectángulo, para que nunca se note el recorte
+  res *= 1.0 - smoothstep(0.82, 1.0, max(abs(vP.x), abs(vP.y)) / 1.35);
+  gl_FragColor = res * uVis;
 }
 `;
 
@@ -377,20 +354,24 @@ function enBanda(x: number, y: number): number {
 const mezclar = (a: number, b: number, t: number) => a + (b - a) * t;
 const mezclarColor = (a: Color, b: Color, t: number): Color => [mezclar(a[0], b[0], t), mezclar(a[1], b[1], t), mezclar(a[2], b[2], t)];
 const suave = (t: number) => t * t * (3 - 2 * t);
+const entre = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+
+export type Modo = 'noche' | 'dia';
 
 export class Espacio {
   private cuadro = 0;
   private readonly inicio = performance.now();
-  private ultimaNebulosa = -1;
+  private ultimoCielo = -1;
   private ancho = 0;
   private alto = 0;
   private escala = 1;
-  private escalaNebulosa = 0.4;
+  private escalaCielo = 0.4;
   private lejanas = 0;
   private viajeras = 0;
   private buffers: Record<'pos' | 'datos' | 'posL' | 'datL', WebGLBuffer> | null = null;
   private readonly quad: WebGLBuffer;
   private readonly triangulo: WebGLBuffer;
+  private modo: Modo = 'noche';
 
   // Cámara: el mouse la corre un poco y el scroll la hace viajar
   private camX = 0;
@@ -404,32 +385,38 @@ export class Espacio {
   private etapaSuave = 0;
   private velocidad = 0;
 
+  // Entrada al cuarto
+  private aterrizaje: { desde: number; dura: number; listo: () => void } | null = null;
+  private progresoAterrizaje = 0;
+
   private tiempos: number[] = [];
   private aliviado = false;
 
-  static crear(nebulosa: HTMLCanvasElement, estrellas: HTMLCanvasElement): Espacio | null {
-    const glN = contexto(nebulosa, false);
+  static crear(cielo: HTMLCanvasElement, estrellas: HTMLCanvasElement): Espacio | null {
+    const glC = contexto(cielo, false);
     const glE = contexto(estrellas, true);
-    if (!glN || !glE) return null;
-    const progN = compilar(glN, VERT_PANTALLA, FRAG_NEBULOSA);
+    if (!glC || !glE) return null;
+    const progN = compilar(glC, VERT_PANTALLA, FRAG_NEBULOSA);
+    const progD = compilar(glC, VERT_PANTALLA, FRAG_DIA);
     const progE = compilar(glE, VERT_ESTRELLAS, FRAG_ESTRELLAS);
     const progL = compilar(glE, VERT_ESTELA, FRAG_ESTELA);
-    const progA = compilar(glE, VERT_ASTRO, FRAG_ASTRO);
-    if (!progN || !progE || !progL || !progA) return null;
-    return new Espacio(nebulosa, estrellas, glN, glE, progN, progE, progL, progA);
+    const progP = compilar(glE, VERT_PLANETA, FRAG_PLANETA);
+    if (!progN || !progD || !progE || !progL || !progP) return null;
+    return new Espacio(cielo, estrellas, glC, glE, progN, progD, progE, progL, progP);
   }
 
   private constructor(
-    private readonly lienzoN: HTMLCanvasElement,
+    private readonly lienzoC: HTMLCanvasElement,
     private readonly lienzoE: HTMLCanvasElement,
-    private readonly glN: WebGLRenderingContext,
+    private readonly glC: WebGLRenderingContext,
     private readonly glE: WebGLRenderingContext,
     private readonly progN: WebGLProgram,
+    private readonly progD: WebGLProgram,
     private readonly progE: WebGLProgram,
     private readonly progL: WebGLProgram,
-    private readonly progA: WebGLProgram,
+    private readonly progP: WebGLProgram,
   ) {
-    this.triangulo = this.crearBuffer(glN, new Float32Array([-1, -1, 3, -1, -1, 3]));
+    this.triangulo = this.crearBuffer(glC, new Float32Array([-1, -1, 3, -1, -1, 3]));
     this.quad = this.crearBuffer(glE, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
     glE.enable(glE.BLEND);
     this.ajustar();
@@ -509,10 +496,16 @@ export class Espacio {
     this.escala = Math.min(devicePixelRatio || 1, this.aliviado ? 1 : 1.75);
     this.lienzoE.width = Math.round(this.ancho * this.escala);
     this.lienzoE.height = Math.round(this.alto * this.escala);
-    this.lienzoN.width = Math.max(2, Math.round(this.ancho * this.escalaNebulosa));
-    this.lienzoN.height = Math.max(2, Math.round(this.alto * this.escalaNebulosa));
+    this.lienzoC.width = Math.max(2, Math.round(this.ancho * this.escalaCielo));
+    this.lienzoC.height = Math.max(2, Math.round(this.alto * this.escalaCielo));
     this.sembrar();
-    this.ultimaNebulosa = -1;
+    this.ultimoCielo = -1;
+  }
+
+  /** Noche (espacio) o día (cielo con nubes). */
+  cambiarModo(modo: Modo): void {
+    this.modo = modo;
+    this.ultimoCielo = -1;
   }
 
   /** Posición del mouse en la pantalla, de -1 a 1. */
@@ -536,6 +529,17 @@ export class Espacio {
     this.dibujar(performance.now(), true);
   }
 
+  /**
+   * Entrada al cuarto: de noche, la cámara se zambulle en el planeta hogar; de día, atraviesa las nubes.
+   * Se resuelve cuando termina (o enseguida si no se está animando).
+   */
+  aterrizar(dura: number): Promise<void> {
+    if (!this.cuadro) return Promise.resolve();
+    return new Promise((listo) => {
+      this.aterrizaje = { desde: performance.now(), dura, listo };
+    });
+  }
+
   iniciar(): void {
     if (this.cuadro) return;
     let anterior = performance.now();
@@ -549,12 +553,23 @@ export class Espacio {
       this.scrollSuave += (this.scrollObjetivo - this.scrollSuave) * Math.min(1, dt * 3.2);
       this.etapaSuave += (this.etapaObjetivo - this.etapaSuave) * Math.min(1, dt * 2.4);
       const avance = ((this.scrollSuave - antes) / Math.max(this.alto, 1)) * 0.32;
-      this.velocidad += (avance / Math.max(dt, 0.001) - this.velocidad) * Math.min(1, dt * 8);
-      // Viaje constante y lento; al entrar arranca un poco más rápido y frena, como llegando
-      this.viaje += dt * (0.006 + 0.09 * Math.exp(-desdeInicio * 1.1)) + avance;
+      let empuje = 0;
+      if (this.aterrizaje) {
+        const t = Math.min(1, (ahora - this.aterrizaje.desde) / this.aterrizaje.dura);
+        this.progresoAterrizaje = t;
+        // Acelera hacia el planeta: las estrellas pasan cada vez más rápido
+        empuje = dt * (0.05 + 1.6 * t * t);
+      }
+      this.velocidad += ((avance + empuje) / Math.max(dt, 0.001) - this.velocidad) * Math.min(1, dt * 8);
+      this.viaje += dt * (0.006 + 0.09 * Math.exp(-desdeInicio * 1.1)) + avance + empuje;
       this.camX += (this.objX - this.camX) * Math.min(1, dt * 1.8);
       this.camY += (this.objY - this.camY) * Math.min(1, dt * 1.8);
       this.dibujar(ahora, false);
+      if (this.aterrizaje && this.progresoAterrizaje >= 1) {
+        const listo = this.aterrizaje.listo;
+        this.aterrizaje = null;
+        listo();
+      }
       this.cuadro = requestAnimationFrame(paso);
     };
     this.cuadro = requestAnimationFrame(paso);
@@ -563,23 +578,29 @@ export class Espacio {
   detener(): void {
     cancelAnimationFrame(this.cuadro);
     this.cuadro = 0;
+    // Si se corta a mitad de la entrada al cuarto, igual se termina
+    if (this.aterrizaje) {
+      const listo = this.aterrizaje.listo;
+      this.aterrizaje = null;
+      listo();
+    }
   }
 
   destruir(): void {
     this.detener();
-    this.glN.getExtension('WEBGL_lose_context')?.loseContext();
+    this.glC.getExtension('WEBGL_lose_context')?.loseContext();
     this.glE.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
   private medir(dt: number): void {
-    if (this.aliviado) return;
+    if (this.aliviado || this.aterrizaje) return;
     this.tiempos.push(dt);
     if (this.tiempos.length < 90) return;
     const promedio = this.tiempos.reduce((a, b) => a + b, 0) / this.tiempos.length;
     this.tiempos = [];
     if (promedio > 0.026) {
       this.aliviado = true;
-      this.escalaNebulosa = 0.28;
+      this.escalaCielo = 0.28;
       this.ajustar();
     }
   }
@@ -588,7 +609,7 @@ export class Espacio {
   private destinoActual(etapa: number) {
     const i = Math.max(0, Math.min(DESTINOS.length - 1, Math.floor(etapa)));
     const j = Math.min(DESTINOS.length - 1, i + 1);
-    const t = suave(Math.max(0, Math.min(1, etapa - i)));
+    const t = suave(entre(etapa - i, 0, 1));
     const a = DESTINOS[i];
     const b = DESTINOS[j];
     return {
@@ -597,6 +618,9 @@ export class Espacio {
       rosa: mezclar(a.rosa, b.rosa, t),
       ambar: mezclar(a.ambar, b.ambar, t),
       giro: mezclar(a.giro, b.giro, t),
+      arriba: mezclarColor(a.arriba, b.arriba, t),
+      horizonte: mezclarColor(a.horizonte, b.horizonte, t),
+      sol: [mezclar(a.sol[0], b.sol[0], t), mezclar(a.sol[1], b.sol[1], t)] as [number, number],
     };
   }
 
@@ -609,35 +633,51 @@ export class Espacio {
     const cy = -this.camY * 0.06;
     const angosta = this.ancho < 760;
     const aspecto = this.ancho / this.alto;
+    const aterrizando = this.aterrizaje ? this.progresoAterrizaje : 0;
 
-    // Nebulosa: cambia muy despacio; alcanza con ~12 cuadros por segundo, salvo mientras se viaja
-    const viajando = Math.abs(this.velocidad) > 0.02 || Math.abs(this.etapaObjetivo - this.etapaSuave) > 0.01;
-    if (forzar || ahora - this.ultimaNebulosa > (viajando ? 33 : 80)) {
-      this.ultimaNebulosa = ahora;
+    // Cielo: cambia despacio; alcanza con ~12 cuadros por segundo, salvo mientras se viaja
+    const viajando = aterrizando > 0 || Math.abs(this.velocidad) > 0.02 || Math.abs(this.etapaObjetivo - this.etapaSuave) > 0.01;
+    if (forzar || ahora - this.ultimoCielo > (viajando ? 33 : 80)) {
+      this.ultimoCielo = ahora;
       const d = this.destinoActual(etapa);
-      const gl = this.glN;
-      gl.viewport(0, 0, this.lienzoN.width, this.lienzoN.height);
-      gl.useProgram(this.progN);
-      this.atributo(gl, this.progN, 'aPos', this.triangulo, 2);
-      const u = (n: string) => gl.getUniformLocation(this.progN, n);
-      gl.uniform2f(u('uRes'), this.lienzoN.width, this.lienzoN.height);
-      gl.uniform1f(u('uT'), t);
-      // Cada parada es otra región del cielo: el gas de fondo se corre con el viaje
-      gl.uniform2f(u('uDesp'), cx * 0.12 + etapa * 0.55, cy * 0.12 - scroll * 0.05 + etapa * 0.3);
-      gl.uniform1f(u('uBrillo'), angosta ? 0.62 : 1);
-      gl.uniform3f(u('uGasA'), ...d.gasA);
-      gl.uniform3f(u('uGasB'), ...d.gasB);
-      gl.uniform1f(u('uRosa'), d.rosa);
-      gl.uniform1f(u('uAmbar'), d.ambar);
-      gl.uniform1f(u('uGiro'), d.giro);
+      const gl = this.glC;
+      gl.viewport(0, 0, this.lienzoC.width, this.lienzoC.height);
+      if (this.modo === 'noche') {
+        gl.useProgram(this.progN);
+        this.atributo(gl, this.progN, 'aPos', this.triangulo, 2);
+        const u = (n: string) => gl.getUniformLocation(this.progN, n);
+        gl.uniform2f(u('uRes'), this.lienzoC.width, this.lienzoC.height);
+        gl.uniform1f(u('uT'), t);
+        // Cada parada es otra región del cielo: el gas de fondo se corre con el viaje
+        gl.uniform2f(u('uDesp'), cx * 0.12 + etapa * 0.55, cy * 0.12 - scroll * 0.05 + etapa * 0.3);
+        gl.uniform1f(u('uBrillo'), angosta ? 0.62 : 1);
+        gl.uniform3f(u('uGasA'), ...d.gasA);
+        gl.uniform3f(u('uGasB'), ...d.gasB);
+        gl.uniform1f(u('uRosa'), d.rosa);
+        gl.uniform1f(u('uAmbar'), d.ambar);
+        gl.uniform1f(u('uGiro'), d.giro);
+      } else {
+        gl.useProgram(this.progD);
+        this.atributo(gl, this.progD, 'aPos', this.triangulo, 2);
+        const u = (n: string) => gl.getUniformLocation(this.progD, n);
+        gl.uniform2f(u('uRes'), this.lienzoC.width, this.lienzoC.height);
+        gl.uniform1f(u('uT'), t);
+        gl.uniform1f(u('uViaje'), scroll * 0.35 + aterrizando * aterrizando * 0.6);
+        gl.uniform3f(u('uArriba'), ...d.arriba);
+        gl.uniform3f(u('uHorizonte'), ...d.horizonte);
+        gl.uniform2f(u('uSol'), d.sol[0] * Math.min(1, aspecto / 1.6), d.sol[1]);
+        gl.uniform1f(u('uZoom'), suave(aterrizando));
+        gl.uniform1f(u('uSuave'), angosta ? 0.45 : 0.6);
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
     const gl = this.glE;
-    const b = this.buffers;
     gl.viewport(0, 0, this.lienzoE.width, this.lienzoE.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.modo === 'dia') return;
+    const b = this.buffers;
 
     // 1. Estrellas lejanas
     gl.useProgram(this.progE);
@@ -652,37 +692,40 @@ export class Espacio {
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArrays(gl.POINTS, 0, this.lejanas);
 
-    // 2. El astro de la parada más cercana: aparece al llegar y sigue de largo hacia arriba al irse
-    let mejor = -1;
-    let distMejor = 9;
-    DESTINOS.forEach((d, i) => {
-      const lejania = Math.abs(etapa - (i + 0.3));
-      if (d.astro && lejania < distMejor) { distMejor = lejania; mejor = i; }
-    });
-    const astro = mejor >= 0 ? DESTINOS[mejor].astro : null;
-    const vis = astro ? 1 - suave(Math.max(0, Math.min(1, (distMejor - 0.3) / 0.45))) : 0;
-    if (astro && vis > 0.01) {
-      const rel = etapa - (mejor + 0.3);
-      const x = (astro.lado === 0 ? astro.x : astro.lado * (aspecto - astro.x * (angosta ? 0.4 : 1))) - cx * 0.6;
-      const y = astro.y + rel * (astro.tipo === 4 ? 0.9 : 0.55) - cy * 0.6;
-      const radio = astro.radio * (0.9 + 0.1 * vis) * (angosta && astro.tipo !== 4 ? 0.8 : 1);
-      gl.useProgram(this.progA);
-      this.atributo(gl, this.progA, 'aPos', this.quad, 2);
-      const ua = (n: string) => gl.getUniformLocation(this.progA, n);
-      gl.uniform2f(ua('uCentro'), x, y);
-      gl.uniform1f(ua('uRadio'), radio);
-      gl.uniform1f(ua('uExt'), astro.tipo === 1 ? 2.4 : astro.tipo === 3 ? 1.15 : 1.35);
-      gl.uniform2f(ua('uAspecto'), this.alto / this.ancho, 1);
-      gl.uniform1f(ua('uTipo'), astro.tipo);
-      gl.uniform3f(ua('uColor'), ...astro.color);
-      gl.uniform3f(ua('uColor2'), ...astro.color2);
-      gl.uniform1f(ua('uVis'), vis * (angosta ? 0.7 : 1));
-      gl.uniform1f(ua('uT'), t);
+    // 2. El planeta hogar: asoma abajo al llegar al contacto, y al entrar al cuarto sube y llena la pantalla
+    const rel = etapa - 5.3;
+    const visLlegada = 1 - suave(entre(Math.abs(rel), 0.3, 0.75));
+    const vis = Math.max(visLlegada, entre(aterrizando, 0, 0.12));
+    if (vis > 0.01) {
+      // Llegada normal: abajo, se desplaza con el scroll
+      let x = HOGAR.x - cx * 0.6;
+      let y = HOGAR.y + rel * 0.9 - cy * 0.6;
+      let radio = HOGAR.radio;
+      if (aterrizando > 0) {
+        // Primero sube hasta ocupar media pantalla y después la cámara se zambulle
+        const subir = suave(entre(aterrizando, 0, 0.35));
+        const zambullir = Math.pow(entre(aterrizando, 0.3, 1), 2.2);
+        radio = HOGAR.radio * (1 + zambullir * 9);
+        const borde = mezclar(Math.min(y + HOGAR.radio, -0.75), 0.1, subir) + zambullir * 2.2;
+        x = mezclar(x, 0, Math.max(subir * 0.5, zambullir));
+        y = borde - radio;
+      }
+      gl.useProgram(this.progP);
+      this.atributo(gl, this.progP, 'aPos', this.quad, 2);
+      const up = (n: string) => gl.getUniformLocation(this.progP, n);
+      gl.uniform2f(up('uCentro'), x, y);
+      gl.uniform1f(up('uRadio'), radio);
+      gl.uniform2f(up('uAspecto'), this.alto / this.ancho, 1);
+      gl.uniform3f(up('uColor'), ...HOGAR.color);
+      gl.uniform3f(up('uAmanecer'), ...HOGAR.amanecer);
+      gl.uniform1f(up('uVis'), vis * (angosta && !aterrizando ? 0.7 : 1));
+      gl.uniform1f(up('uT'), t);
+      gl.uniform1f(up('uDetalle'), radio / HOGAR.radio);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
-    // 3. Estrellas que viajan (pasan por delante de los astros)
+    // 3. Estrellas que viajan (pasan por delante del planeta)
     gl.useProgram(this.progE);
     this.atributo(gl, this.progE, 'aPos', b.pos, 3);
     this.atributo(gl, this.progE, 'aDatos', b.datos, 4);

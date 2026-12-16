@@ -24,7 +24,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
         }
       </button>
-      <button type="button" class="ver-cuarto" (click)="entrar.emit()">{{ g.verEn3d }}</button>
+      <button type="button" class="ver-cuarto" (click)="viajarAlCuarto()">{{ g.verEn3d }}</button>
     </div>
   </div>
   <div class="progreso" aria-hidden="true"></div>
@@ -60,7 +60,7 @@
       </div>
     </div>
 
-    <button type="button" class="puerta entra" style="--i: 2" reactivo="7" (click)="entrar.emit()">
+    <button type="button" class="puerta entra" style="--i: 2" reactivo="7" (click)="viajarAlCuarto()">
       <img src="assets/cuarto.webp" alt="" width="840" height="784" fetchpriority="high" />
       <span class="puerta-texto">
         <b>{{ u.puertaTitulo }}</b>
@@ -299,7 +299,7 @@
       </div>
     </div>
     <app-formulario-contacto class="tarjeta formulario" aparecer="80" [tono]="tema() === 'oscuro' ? 'oscuro' : 'claro'" prefijo="inicio" />
-    <button type="button" class="tarjeta otra-vez" reactivo="4" aparecer="120" (click)="entrar.emit()">
+    <button type="button" class="tarjeta otra-vez" reactivo="4" aparecer="120" (click)="viajarAlCuarto()">
       <b>{{ u.otraVezTitulo }}</b>
       <span>{{ u.otraVezTexto }}</span>
       <i>{{ g.entrarAlCuarto }}</i>

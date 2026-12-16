@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, output, signal, viewChild } from '@angular/core';
 import { FormularioContacto } from '../contacto/formulario';
 import { Cielo } from './cielo';
 import { LogoPipe } from '../datos/logos';
@@ -16,7 +16,7 @@ import { PARADAS, etapaActual } from './viaje';
   imports: [FormularioContacto, LogoPipe, Aparecer, Contar, Reactivo, Iman, Cielo],
   templateUrl: './inicio.html',
   styleUrl: './inicio.css',
-  host: { '[class.claro]': 'tema() === "claro"' },
+  host: { '[class.claro]': 'tema() === "claro"', '[class.saliendo]': 'saliendo()' },
 })
 export class Inicio {
   readonly entrar = output<void>();
@@ -49,6 +49,20 @@ export class Inicio {
   /** Sección que se está leyendo, para marcarla en la barra. */
   protected readonly activa = signal<string | null>(null);
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
+  private readonly cielo = viewChild(Cielo);
+  /** Mientras corre la animación de entrada al cuarto. */
+  protected readonly saliendo = signal(false);
+
+  /** Antes de mostrar el cuarto, el viaje termina: el contenido se va y se llega al planeta (o se cruzan las nubes). */
+  protected async viajarAlCuarto(): Promise<void> {
+    if (this.saliendo()) return;
+    this.saliendo.set(true);
+    try {
+      await this.cielo()?.aterrizar();
+    } finally {
+      this.entrar.emit();
+    }
+  }
 
   /** Paradas de la ruta que ya quedaron atrás. */
   protected paso(id: string): boolean {

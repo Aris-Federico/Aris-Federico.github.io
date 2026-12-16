@@ -89,6 +89,10 @@ p { text-wrap: pretty; }
 }
 @keyframes avance { to { scale: 1 1; } }
 
+/* Entrada al cuarto: todo el contenido se aleja y queda solo el viaje */
+:host > :not(app-cielo) { transition: opacity 0.55s ease, scale 0.7s cubic-bezier(0.4, 0, 0.2, 1), filter 0.55s ease; }
+:host(.saliendo) > :not(app-cielo) { opacity: 0; scale: 0.97; filter: blur(6px); pointer-events: none; }
+
 /* Ruta del viaje: una constelación a la izquierda, una estrella por sección.
    Solo en pantallas anchas, donde sobra margen al costado del contenido. */
 .ruta { display: none; }
