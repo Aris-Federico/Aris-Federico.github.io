@@ -1,24 +1,40 @@
-<main class="app" [class.con-panel]="elegido() !== null" [class.adentro]="modo() === 'adentro'">
-  <app-escena [seleccionado]="elegido()" [modo]="modo()" [margen]="margen()" (elegir)="abrir($event)" (sinWebgl)="sinWebgl.set(true)" (caminar)="cerrar()" />
+<main class="app" [class.claro]="tema() === 'claro'" [class.con-panel]="elegido() !== null" [class.adentro]="modo() === 'adentro'" [class.llegando]="llegando()">
+  <!-- El mismo cielo de la página de inicio: el espacio de noche y el cielo de día -->
+  <app-cielo aria-hidden="true" />
 
-  <button type="button" class="volver" (click)="salir.emit()" [attr.aria-label]="ui.cuarto.volver" [title]="ui.cuarto.volverCorto">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-  </button>
+  <app-escena [seleccionado]="elegido()" [modo]="modo()" [margen]="margen()" [casa]="conCasa" (elegir)="abrir($event)" (sinWebgl)="sinWebgl.set(true)" (caminar)="cerrar()" (llego)="llegando.set(false)" />
+
+  <header class="barra">
+    <button type="button" class="volver" (click)="salir.emit()" [attr.aria-label]="ui.cuarto.volver" [title]="ui.cuarto.volverCorto">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+      <span>{{ ui.cuarto.volverBoton }}</span>
+    </button>
+    <nav class="ajustes" [attr.aria-label]="ui.cuarto.enlaces">
+      @if (modo() === 'adentro') {
+        <button type="button" class="salir" (click)="cambiarModo('afuera')">{{ ui.cuarto.verDesdeAfuera }}</button>
+      }
+      <div class="idiomas" role="group" [attr.aria-label]="ui.general.idioma">
+        <button type="button" [attr.aria-pressed]="idioma() === 'es'" (click)="cambiarIdioma('es')" lang="es" aria-label="Español">ES</button>
+        <button type="button" [attr.aria-pressed]="idioma() === 'en'" (click)="cambiarIdioma('en')" lang="en" aria-label="English">EN</button>
+      </div>
+      <button type="button" class="tema" (click)="alternarTema()" [attr.aria-label]="tema() === 'oscuro' ? ui.general.temaClaro : ui.general.temaOscuro" [title]="tema() === 'oscuro' ? ui.general.temaClaro : ui.general.temaOscuro">
+        @if (tema() === 'oscuro') {
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" /></svg>
+        } @else {
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+        }
+      </button>
+      <a class="red" [href]="enlaces.github" target="_blank" rel="noopener">GitHub</a>
+      <a class="red" [href]="enlaces.linkedin" target="_blank" rel="noopener">LinkedIn</a>
+      <a class="cv" [href]="enlaces.cv" download>{{ ui.general.descargarCv }}</a>
+    </nav>
+  </header>
 
   <header class="intro">
     <h1>{{ perfil.nombre }}</h1>
     <p class="rol">{{ perfil.rol }} · {{ ui.cuarto.rolExtra }}</p>
     <p class="disponible">{{ ui.cuarto.disponible }}</p>
   </header>
-
-  <nav class="enlaces" [attr.aria-label]="ui.cuarto.enlaces">
-    @if (modo() === 'adentro') {
-      <button type="button" class="salir" (click)="cambiarModo('afuera')">{{ ui.cuarto.verDesdeAfuera }}</button>
-    }
-    <a [href]="enlaces.github" target="_blank" rel="noopener">GitHub</a>
-    <a [href]="enlaces.linkedin" target="_blank" rel="noopener">LinkedIn</a>
-    <a class="cv" [href]="enlaces.cv" download>{{ ui.general.descargarCv }}</a>
-  </nav>
 
   @if (sinWebgl()) {
     <section class="sin-webgl">
@@ -36,9 +52,10 @@
         {{ tactil ? ui.cuarto.ayudaTactil : ui.cuarto.ayudaTeclado }}
       </p>
     }
+    <!-- Las secciones como una constelación, igual que la ruta de la página de inicio -->
     <nav class="secciones" [attr.aria-label]="ui.cuarto.secciones">
       @for (s of secciones; track s.id) {
-        <button type="button" [attr.aria-pressed]="elegido() === s.id" (click)="abrir(s.id)">{{ s.nombre }}</button>
+        <button type="button" [attr.aria-pressed]="elegido() === s.id" (click)="abrir(s.id)"><i aria-hidden="true"></i>{{ s.nombre }}</button>
       }
     </nav>
   </footer>

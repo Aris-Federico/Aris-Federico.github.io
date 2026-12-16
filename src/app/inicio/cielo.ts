@@ -7,7 +7,7 @@ interface Chispa { x: number; y: number; vx: number; vy: number; vida: number; t
 interface Fugaz { x: number; y: number; vx: number; vy: number; vida: number; total: number; largo: number }
 
 /** Lo que no dispara el efecto: todo lo que ya hace algo al tocarlo o tiene contenido propio. */
-const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .puerta, .ficha, .barra, app-formulario-contacto';
+const INTERACTIVO = 'a, button, input, textarea, select, label, img, canvas, .tarjeta, .puerta, .ficha, .barra, app-formulario-contacto, app-escena, app-panel';
 
 /**
  * Fondo de la página de inicio. En el tema oscuro es el espacio: una nebulosa con la Vía Láctea y
@@ -52,6 +52,7 @@ const INTERACTIVO = 'a, button, input, textarea, select, label, img, .tarjeta, .
     /* Al entrar al cuarto, la pantalla se funde con el color del cuarto */
     .velo { position: absolute; inset: 0; background: #17182E; opacity: 0; }
     .velo.cubre { opacity: 1; }
+    :host-context(.claro) .velo { background: #EEF3FA; }
     /* Círculo de luz que sigue al cursor por toda la página; se mueve con translate, que no obliga a repintar */
     .foco {
       position: absolute; left: 0; top: 0; width: 760px; height: 760px; border-radius: 50%;

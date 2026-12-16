@@ -271,6 +271,7 @@ export const ES = {
       sinEmpresa: 'No la indicó',
     },
     cuarto: {
+      volverBoton: 'Versión simple',
       volver: 'Volver a la versión simple, sin 3D',
       volverCorto: 'Volver a la versión simple',
       rolExtra: 'Java, Spring Boot y Angular',

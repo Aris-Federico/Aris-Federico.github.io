@@ -165,6 +165,11 @@ h1 { font: 800 clamp(50px, 7.4vw, 100px)/0.9 var(--titulos); letter-spacing: -0.
 :host(:not(.claro)) { --superficie: rgba(27, 28, 61, 0.84); }
 :host(:not(.claro)) .barra { background: rgba(18, 19, 42, 0.72); backdrop-filter: blur(14px) saturate(1.2); }
 :host(:not(.claro)) .firma { color: var(--texto-2); text-shadow: 0 1px 3px rgba(6, 8, 24, 0.9), 0 0 14px rgba(6, 8, 24, 0.9); }
+:host(.claro) { --superficie: rgba(255, 255, 255, 0.86); }
+/* Lo que va escrito directo sobre el cielo de día lleva un poco más de contraste */
+:host(.claro) .bloque > .bajada, :host(.claro) .contacto .bajada, :host(.claro) .firma { color: var(--texto-2); text-shadow: 0 1px 10px rgba(255, 255, 255, 0.75); }
+:host(.claro) .barra { background: rgba(251, 250, 247, 0.74); backdrop-filter: blur(14px) saturate(1.2); }
+:host(.claro) .contacto { background: linear-gradient(180deg, rgba(251, 250, 247, 0.6), transparent 70%); }
 :host(:not(.claro)) .contacto { background: linear-gradient(180deg, rgba(22, 23, 52, 0.55), transparent 70%); }
 .tarjeta { position: relative; background-color: var(--superficie); border: 1px solid var(--linea); border-radius: 22px; transition: border-color 0.25s, box-shadow 0.25s; }
 .reactivo { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.3s ease-out, border-color 0.25s, box-shadow 0.25s; }

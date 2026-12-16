@@ -17,6 +17,10 @@ export interface OpcionesEscena {
   alDibujar: (etiquetas: Etiqueta[]) => void;
   /** La persona empezó a caminar (teclado, cruceta o clic en el piso). */
   alCaminar: () => void;
+  /** Terminó la llegada a la casa. */
+  alLlegar?: () => void;
+  /** Mostrar primero la casa por fuera y abrirla (de día). */
+  casa?: boolean;
 }
 
 interface Foco {
@@ -158,9 +162,21 @@ export class CuartoEscena {
   private balanceo = 0;
   private marca: THREE.Mesh | null = null;
   private readonly piso = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private hemi!: THREE.HemisphereLight;
+  private sol!: THREE.DirectionalLight;
+  private relleno!: THREE.DirectionalLight;
+  private vidrioVentana: THREE.MeshBasicMaterial | null = null;
+  private cieloNoche: THREE.Texture | null = null;
+  private cieloDia: THREE.Texture | null = null;
+  private dia = false;
+  /** La casa por fuera, solo durante la llegada de día. */
+  private casa: { grupo: THREE.Group; techo: THREE.Group; paredes: THREE.Group; jardin: THREE.Group; materiales: THREE.Material[] } | null = null;
+  private llegada: { inicio: number; duracion: number; desde: Vista } | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly op: OpcionesEscena) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.movil, powerPreference: 'default' });
+    // Fondo transparente: detrás se ve el mismo cielo de la página de inicio
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.movil, powerPreference: 'default', alpha: true });
+    this.renderer.setClearColor(0x000000, 0);
     this.dprAlto = Math.min(window.devicePixelRatio, this.movil ? 1 : 1.25);
     this.dprActual = this.dprAlto;
     this.renderer.setPixelRatio(this.dprAlto);
@@ -173,17 +189,13 @@ export class CuartoEscena {
     this.renderer.toneMappingExposure = 1.05;
 
 
-    this.scene.background = this.lienzo(512, 512, (ctx) => {
-      const g = ctx.createRadialGradient(256, 230, 20, 256, 256, 360);
-      g.addColorStop(0, '#2C2D58'); g.addColorStop(0.55, '#181A33'); g.addColorStop(1, '#0E0F1F');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
-    });
     this.camera.layers.enable(1);
     this.persp.layers.enable(1);
     this.armarLuces();
     this.armarCuarto();
     this.unirEstaticos();
     this.armarMarca();
+    if (op.casa && !op.reducido) this.armarCasa();
 
     this.observador = new ResizeObserver(() => this.redimensionar());
     this.observador.observe(canvas.parentElement ?? canvas);
@@ -196,7 +208,7 @@ export class CuartoEscena {
     window.addEventListener('keyup', this.alTeclaArriba);
     window.addEventListener('blur', this.alPerderFoco);
     this.agendar();
-    if (location.search.includes('debug')) (window as unknown as Record<string, unknown>)['__cuarto'] = { info: () => this.renderer.info, render: () => this.ultimoRender };
+    if (location.search.includes('debug')) (window as unknown as Record<string, unknown>)['__cuarto'] = { info: () => this.renderer.info, render: () => this.ultimoRender, escena: this };
   }
 
   /** Acerca la cámara al objeto de la sección, o vuelve a la vista general con null. */
@@ -221,6 +233,27 @@ export class CuartoEscena {
     this.despertar();
   }
 
+  /** Luz de día (sol cálido y ventana celeste) o de noche (luna y estrellas por la ventana). */
+  fijarDia(dia: boolean): void {
+    if (dia === this.dia && this.hemi) return;
+    this.dia = dia;
+    if (dia) {
+      this.hemi.color.set('#FFF1DC'); this.hemi.groundColor.set('#7C6A55'); this.hemi.intensity = 2.15;
+      this.sol.color.set('#FFE7C2'); this.sol.intensity = 2.7;
+      this.relleno.color.set('#BBD4FF'); this.relleno.intensity = 0.8;
+    } else {
+      this.hemi.color.set('#C9CFFF'); this.hemi.groundColor.set('#6A5442'); this.hemi.intensity = 1.9;
+      this.sol.color.set('#DCE2FF'); this.sol.intensity = 2.2;
+      this.relleno.color.set('#AFA6FF'); this.relleno.intensity = 0.9;
+    }
+    if (this.vidrioVentana) {
+      if (dia && !this.cieloDia) this.cieloDia = this.texturaCieloDia();
+      this.vidrioVentana.map = dia ? this.cieloDia : this.cieloNoche;
+      this.vidrioVentana.needsUpdate = true;
+    }
+    this.despertar();
+  }
+
   enfocar(id: SeccionId | null): void {
     this.elegido = id;
     if (id) { this.teclas.clear(); this.vel.set(0, 0); if (this.marca) this.marca.visible = false; }
@@ -239,6 +272,9 @@ export class CuartoEscena {
       this.despertar();
       return;
     }
+    // Durante la llegada a la casa la cámara ya va hacia la vista general
+    if (!id && this.llegada) { this.resaltar(this.hover); this.despertar(); return; }
+    if (id && this.llegada) this.terminarLlegada();
     const f = id ? this.focos.get(id)! : VISTA_INICIAL;
     this.transicion = {
       desde: { objetivo: this.vista.objetivo.clone(), zoom: this.vista.zoom, azimut: this.vista.azimut },
@@ -291,9 +327,11 @@ export class CuartoEscena {
   /* ---------------- Luces ---------------- */
 
   private armarLuces(): void {
-    this.scene.add(new THREE.HemisphereLight('#C9CFFF', '#6A5442', 1.9));
+    this.hemi = new THREE.HemisphereLight('#C9CFFF', '#6A5442', 1.9);
+    this.scene.add(this.hemi);
 
     const luna = new THREE.DirectionalLight('#DCE2FF', 2.2);
+    this.sol = luna;
     luna.position.set(7, 14, 9);
     luna.castShadow = true;
     luna.shadow.mapSize.set(1024, 1024);
@@ -307,6 +345,7 @@ export class CuartoEscena {
     const relleno = new THREE.DirectionalLight('#AFA6FF', 0.9);
     relleno.position.set(-8, 6, -10);
     this.scene.add(relleno);
+    this.relleno = relleno;
   }
 
   /* ---------------- Utilidades de construcción ---------------- */
@@ -627,7 +666,10 @@ export class CuartoEscena {
   private armarVentana(): void {
     const g = new THREE.Group();
     this.en(this.caja(2.5, 2.2, 0.14, '#E9E4DA', { r: 0.04 }), 0, 0, 0, g);
-    const vidrio = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.9), new THREE.MeshBasicMaterial({ map: this.texturaCielo() }));
+    this.cieloNoche = this.texturaCielo();
+    this.vidrioVentana = new THREE.MeshBasicMaterial({ map: this.cieloNoche });
+    const vidrio = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.9), this.vidrioVentana);
+    vidrio.userData['dinamico'] = true;
     this.en(vidrio, 0, 0, 0.075, g);
     this.en(this.caja(0.06, 1.9, 0.04, '#E9E4DA', { r: 0 }), 0, 0, 0.09, g);
     this.en(this.caja(2.2, 0.06, 0.04, '#E9E4DA', { r: 0 }), 0, 0, 0.09, g);
@@ -813,6 +855,220 @@ export class CuartoEscena {
         }
       }
     });
+  }
+
+  /** Lo que se ve por la ventana de día: cielo celeste, nubes y las sierras de Córdoba. */
+  private texturaCieloDia(): THREE.CanvasTexture {
+    return this.lienzo(512, 448, (ctx) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, 448);
+      grad.addColorStop(0, '#5E9EE8');
+      grad.addColorStop(0.65, '#A9D2F5');
+      grad.addColorStop(1, '#FCE6C8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 448);
+      const sol = ctx.createRadialGradient(390, 100, 8, 390, 100, 110);
+      sol.addColorStop(0, 'rgba(255,248,225,.95)'); sol.addColorStop(0.25, 'rgba(255,240,200,.45)'); sol.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = sol; ctx.fillRect(260, 0, 260, 240);
+      ctx.fillStyle = 'rgba(255,255,255,.92)';
+      for (const [x, y, r] of [[90, 120, 34], [130, 110, 42], [175, 124, 30], [300, 190, 26], [335, 182, 34], [370, 194, 24]]) {
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#7E9BC8';
+      ctx.beginPath(); ctx.moveTo(0, 360);
+      [[60, 320], [130, 345], [210, 300], [290, 338], [360, 310], [440, 342], [512, 318]].forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.lineTo(512, 448); ctx.lineTo(0, 448); ctx.fill();
+      ctx.fillStyle = '#7DB36A';
+      ctx.fillRect(0, 384, 512, 64);
+    });
+  }
+
+  /* ---------------- La casa (llegada de día) ---------------- */
+
+  /**
+   * La casa por fuera, en el mismo estilo de maqueta del cuarto: paredes claras, techo a dos aguas,
+   * puerta, ventanas y un jardín. Envuelve al cuarto; durante la llegada se levanta el techo, bajan
+   * las paredes de adelante y queda el cuarto a la vista. Usa sus propios materiales para poder desvanecerse.
+   */
+  private armarCasa(): void {
+    const materiales: THREE.Material[] = [];
+    const m = (color: string, opts: { emissive?: string; ie?: number } = {}) => {
+      // Opacos hasta que empiezan a desvanecerse: así nada se transparenta antes de tiempo
+      const x = new THREE.MeshLambertMaterial({ color, transparent: false, opacity: 1, emissive: opts.emissive ?? '#000000', emissiveIntensity: opts.ie ?? 0 });
+      materiales.push(x);
+      return x;
+    };
+    const caja = (w: number, h: number, d: number, mat: THREE.Material, r = 0.05) => {
+      const geo = r > 0 && Math.min(w, h, d) > 0.12 ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = false;
+      mesh.castShadow = false;
+      return mesh;
+    };
+    const poner = (o: THREE.Object3D, x: number, y: number, z: number, padre: THREE.Object3D) => { o.position.set(x, y, z); padre.add(o); return o; };
+
+    const revoque = m('#F2EBDF');
+    const zocalo = m('#C9B79C');
+    const marco = m('#FFFFFF');
+    const vidrio = m('#BFE0F5', { emissive: '#9FD0F2', ie: 0.25 });
+    const madera = m('#8C5A3C');
+    const tejas = m('#C2583A');
+    const cumbrera = m('#97412A');
+    const ladrillo = m('#A9533B');
+    const pasto = m('#8CC46F');
+    const tierra = m('#B9A17F');
+    const hojas = m('#5FA352');
+    const hojas2 = m('#79B85F');
+    const tronco = m('#7A5236');
+    const piedra = m('#DCD3C4');
+    const flor = m('#F2B620');
+    const flor2 = m('#E4572E');
+
+    const grupo = new THREE.Group();
+    const paredes = new THREE.Group();
+    const techo = new THREE.Group();
+    const jardin = new THREE.Group();
+    grupo.add(jardin, paredes, techo);
+
+    // Jardín: una isla de pasto debajo de la maqueta, con camino, árbol y arbustos
+    poner(caja(18, 0.6, 18, pasto, 0.3), -0.3, -0.98, -0.3, jardin);
+    poner(caja(10.9, 0.05, 10.9, tierra, 0), -0.3, -0.66, -0.3, jardin);
+    for (let i = 0; i < 4; i++) {
+      const losa = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 16), piedra);
+      poner(losa, 1.8 + (i % 2 ? 0.25 : -0.2), -0.64, 6.1 + i * 1.0, jardin);
+    }
+    const arbol = new THREE.Group();
+    poner(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.6, 10), tronco), 0, 1.3, 0, arbol);
+    poner(new THREE.Mesh(new THREE.IcosahedronGeometry(1.6, 1), hojas), 0, 3.3, 0, arbol);
+    poner(new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), hojas2), 0.7, 4.3, 0.3, arbol);
+    poner(arbol, -4.2, -0.68, 7.1, jardin);
+    for (const [x, z, r] of [[-1.6, 6.0, 0.7], [-0.6, 6.2, 0.55], [4.2, 6.0, 0.6], [6.4, 2.2, 0.75], [6.3, -1.2, 0.6], [6.5, -3.6, 0.7]]) {
+      poner(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), hojas2), x, -0.5 + r * 0.6, z, jardin);
+    }
+    for (let i = 0; i < 14; i++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), i % 3 ? flor : flor2);
+      poner(f, -3 + Math.sin(i * 2.3) * 2.2, -0.58, 6.4 + Math.cos(i * 1.7) * 0.9, jardin);
+    }
+
+    // Paredes de adelante (las que tapan el cuarto desde la cámara), con zócalo, ventanas y la puerta
+    const alto = 6.5;
+    const frente = new THREE.Group();
+    poner(caja(11.2, alto, 0.3, revoque), -0.15, alto / 2, 5.15, frente);
+    poner(caja(11.3, 0.7, 0.36, zocalo), -0.15, 0.35, 5.17, frente);
+    const derecha = new THREE.Group();
+    poner(caja(0.3, alto, 11.2, revoque), 5.15, alto / 2, -0.15, derecha);
+    poner(caja(0.36, 0.7, 11.3, zocalo), 5.17, 0.35, -0.15, derecha);
+    const ventana = (padre: THREE.Group, enX: boolean, a: number, y: number) => {
+      const g = new THREE.Group();
+      poner(caja(2.0, 1.8, 0.14, marco), 0, 0, 0, g);
+      poner(caja(1.7, 1.5, 0.06, vidrio, 0), 0, 0, 0.06, g);
+      poner(caja(0.08, 1.5, 0.08, marco, 0), 0, 0, 0.1, g);
+      poner(caja(1.7, 0.08, 0.08, marco, 0), 0, 0, 0.1, g);
+      poner(caja(2.3, 0.14, 0.4, marco), 0, -0.98, 0.14, g);
+      // Macetero con flores debajo de la ventana
+      poner(caja(1.8, 0.32, 0.36, madera), 0, -1.26, 0.28, g);
+      for (let i = 0; i < 5; i++) poner(new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), i % 2 ? flor : flor2), -0.7 + i * 0.35, -1.02, 0.3, g);
+      if (enX) { g.rotation.y = Math.PI / 2; poner(g, 5.32, y, a, padre); } else poner(g, a, y, 5.32, padre);
+    };
+    ventana(frente, false, -2.6, 3.7);
+    ventana(derecha, true, -2.4, 3.7);
+    ventana(derecha, true, 1.8, 3.7);
+    // Puerta con marco, picaporte, alero, escalón y farol
+    const puerta = new THREE.Group();
+    poner(caja(1.8, 3.4, 0.16, marco), 0, 1.7, 0, puerta);
+    poner(caja(1.45, 3.1, 0.1, madera), 0, 1.6, 0.06, puerta);
+    poner(new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), m('#F2B620', { emissive: '#F2B620', ie: 0.3 })), 0.5, 1.55, 0.16, puerta);
+    poner(caja(2.4, 0.16, 1.0, cumbrera), 0, 3.55, 0.45, puerta);
+    poner(caja(2.2, 0.24, 1.0, piedra), 0, -0.55, 0.55, puerta);
+    poner(caja(0.26, 0.4, 0.26, m('#3E4272')), 1.25, 2.6, 0.2, puerta);
+    poner(caja(0.18, 0.24, 0.18, m('#FFE2A8', { emissive: '#FFC870', ie: 0.8 }), 0.02), 1.25, 2.6, 0.24, puerta);
+    poner(puerta, 1.8, 0, 5.3, frente);
+    paredes.add(frente, derecha);
+
+    // Techo a dos aguas con la cumbrera de izquierda a derecha, el triángulo de la punta y la chimenea
+    const aleroZ = 6.0, cima = 3.3;
+    const largo = Math.hypot(aleroZ, cima);
+    const angulo = Math.atan2(cima, aleroZ);
+    for (const lado of [1, -1]) {
+      const faldon = caja(12.2, 0.32, largo + 0.2, tejas, 0.06);
+      faldon.rotation.x = lado * angulo;
+      poner(faldon, -0.15, alto + cima / 2 + 0.1, (lado * aleroZ) / 2 - lado * 0.0, techo);
+    }
+    poner(caja(12.4, 0.3, 0.5, cumbrera, 0.08), -0.15, alto + cima + 0.18, 0, techo);
+    const triangulo = new THREE.Shape([new THREE.Vector2(-5.6, 0), new THREE.Vector2(5.6, 0), new THREE.Vector2(0, cima)]);
+    const punta = new THREE.Mesh(new THREE.ExtrudeGeometry(triangulo, { depth: 0.3, bevelEnabled: false }), revoque);
+    punta.rotation.y = Math.PI / 2;
+    poner(punta, 5.0, alto, -0.15, techo);
+    const ojo = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), vidrio);
+    ojo.rotation.y = Math.PI / 2;
+    poner(ojo, 5.32, alto + 1.2, -0.15, techo);
+    poner(caja(1.0, 2.4, 1.0, ladrillo), -3.2, alto + cima - 0.2, -2.0, techo);
+    poner(caja(1.2, 0.24, 1.2, cumbrera), -3.2, alto + cima + 1.05, -2.0, techo);
+
+    this.scene.add(grupo);
+    this.casa = { grupo, techo, paredes, jardin, materiales };
+
+    // La cámara arranca más lejos y algo girada, para ver la casa entera con su jardín
+    this.vista.objetivo.set(3.2, 3.3, -0.9);
+    this.vista.zoom = 0.6;
+    this.vista.azimut = VISTA_INICIAL.azimut - 0.3;
+    this.llegada = {
+      inicio: performance.now() + 1200,
+      duracion: 3000,
+      desde: { objetivo: this.vista.objetivo.clone(), zoom: this.vista.zoom, azimut: this.vista.azimut },
+    };
+    this.despertar();
+  }
+
+  /** Si se elige algo antes de que termine la llegada, la casa desaparece enseguida. */
+  private terminarLlegada(): void {
+    if (!this.llegada) return;
+    this.llegada.inicio = performance.now() - this.llegada.duracion;
+    this.animarLlegada(performance.now());
+  }
+
+  /** Techo que se levanta, paredes que bajan, jardín que se desvanece y cámara que llega a la vista del cuarto. */
+  private animarLlegada(ahora: number): void {
+    const l = this.llegada!;
+    const casa = this.casa;
+    const k = (ahora - l.inicio) / l.duracion;
+    const tramo = (a: number, b: number) => { const x = THREE.MathUtils.clamp((k - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+    if (k < 0) {
+      // Un instante para ver la casa: la cámara gira apenas
+      this.vista.azimut = l.desde.azimut + Math.sin(Math.max(0, k + 1) * Math.PI * 0.5) * 0.04;
+      return;
+    }
+    if (casa) {
+      const techo = tramo(0, 0.45);
+      const paredes = tramo(0.18, 0.62);
+      const jardin = tramo(0.45, 0.85);
+      casa.techo.position.y = techo * 7;
+      casa.paredes.position.y = -paredes * 7.2;
+      const opacidad = (g: THREE.Object3D, o: number) => g.traverse((x) => {
+        const mat = (x as THREE.Mesh).material as THREE.Material | undefined;
+        if (!mat) return;
+        if (o < 1 && !mat.transparent) { mat.transparent = true; mat.needsUpdate = true; }
+        mat.opacity = o;
+      });
+      opacidad(casa.techo, 1 - techo);
+      opacidad(casa.paredes, 1 - tramo(0.3, 0.62));
+      opacidad(casa.jardin, 1 - jardin);
+      casa.techo.visible = techo < 1;
+      casa.paredes.visible = paredes < 1;
+    }
+    const e = tramo(0.15, 1);
+    this.vista.objetivo.lerpVectors(l.desde.objetivo, VISTA_INICIAL.objetivo, e);
+    this.vista.zoom = THREE.MathUtils.lerp(l.desde.zoom, VISTA_INICIAL.zoom, e);
+    this.vista.azimut = THREE.MathUtils.lerp(l.desde.azimut + 0.04, VISTA_INICIAL.azimut, e);
+    if (k >= 1) {
+      this.llegada = null;
+      if (casa) {
+        this.scene.remove(casa.grupo);
+        casa.grupo.traverse((x) => (x as THREE.Mesh).geometry?.dispose());
+        casa.materiales.forEach((x) => x.dispose());
+        this.casa = null;
+      }
+      this.op.alLlegar?.();
+    }
   }
 
   private texturaCielo(): THREE.CanvasTexture {
@@ -1324,7 +1580,7 @@ export class CuartoEscena {
     if (!this.enPantalla || document.hidden) return;
 
     const margenMoviendose = Math.abs(this.margen.derecha - this.margenActual.derecha) > 0.5 || Math.abs(this.margen.abajo - this.margenActual.abajo) > 0.5;
-    const moviendo = !!this.transicion || !!this.caminata || this.teclas.size > 0 || this.personaMoviendose || (this.arrastre.activo && this.arrastre.movido) || (this.mirar.activo && this.mirar.movido) || margenMoviendose;
+    const moviendo = !!this.llegada || !!this.transicion || !!this.caminata || this.teclas.size > 0 || this.personaMoviendose || (this.arrastre.activo && this.arrastre.movido) || (this.mirar.activo && this.mirar.movido) || margenMoviendose;
     if (!this.sucio && !moviendo) {
       // Terminó el movimiento: un cuadro final a resolución completa y con las etiquetas exactas
       if (!this.pendienteFinal && this.dprActual === this.dprAlto) { this.ultimoRender = 0; return; }
@@ -1361,6 +1617,7 @@ export class CuartoEscena {
     this.margenActual.derecha += (this.margen.derecha - this.margenActual.derecha) * suave;
     this.margenActual.abajo += (this.margen.abajo - this.margenActual.abajo) * suave;
 
+    if (this.llegada) this.animarLlegada(ahora);
     const t = ahora / 1000;
     this.animables.forEach((f) => f(t, dt));
     this.aplicarCamara();

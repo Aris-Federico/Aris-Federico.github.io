@@ -17,7 +17,10 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  transition: opacity 0.5s;
 }
+/* Mientras se abre la casa, las etiquetas esperan */
+:host-context(.llegando) .etiquetas { opacity: 0; visibility: hidden; }
 .etiqueta {
   position: absolute;
   left: 0;
@@ -27,10 +30,11 @@
   align-items: center;
   gap: 8px;
   padding: 7px 13px 7px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--c-linea-fuerte);
   border-radius: 999px;
-  background: rgba(20, 22, 40, 0.86);
-  color: #F5F3FF;
+  background: var(--c-superficie);
+  color: var(--c-texto);
+  box-shadow: 0 6px 18px rgba(8, 8, 30, 0.18);
   font: 500 14px/1 var(--texto);
   white-space: nowrap;
   cursor: pointer;
@@ -43,7 +47,7 @@
   bottom: -7px;
   width: 1px;
   height: 7px;
-  background: rgba(255, 255, 255, 0.4);
+  background: var(--c-linea-fuerte);
 }
 .punto {
   position: relative;
@@ -91,14 +95,14 @@
   place-content: center;
   justify-items: center;
   gap: 14px;
-  color: #C9C6E8;
+  color: var(--c-texto-2);
   font: 500 15px var(--texto);
 }
 .spinner {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.15);
+  border: 3px solid var(--c-linea);
   border-top-color: var(--amarillo);
   animation: girar 0.8s linear infinite;
 }

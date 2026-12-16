@@ -32,17 +32,17 @@ interface Destino {
 
 export const DESTINOS: Destino[] = [
   // Portada: la Vía Láctea / el amanecer
-  { gasA: [0.3, 0.2, 0.66], gasB: [0.06, 0.26, 0.5], rosa: 0.55, ambar: 0.45, giro: 0, arriba: [0.7, 0.79, 0.95], horizonte: [1.0, 0.86, 0.76], sol: [-0.7, -0.32] },
+  { gasA: [0.3, 0.2, 0.66], gasB: [0.06, 0.26, 0.5], rosa: 0.55, ambar: 0.45, giro: 0, arriba: [0.56, 0.7, 0.95], horizonte: [1.0, 0.82, 0.68], sol: [-0.7, -0.32] },
   // Proyectos: gas cálido / la mañana
-  { gasA: [0.5, 0.22, 0.16], gasB: [0.24, 0.14, 0.42], rosa: 0.45, ambar: 0.95, giro: 0.45, arriba: [0.6, 0.78, 0.98], horizonte: [0.98, 0.94, 0.88], sol: [-0.45, 0.08] },
+  { gasA: [0.5, 0.22, 0.16], gasB: [0.24, 0.14, 0.42], rosa: 0.45, ambar: 0.95, giro: 0.45, arriba: [0.42, 0.66, 0.98], horizonte: [0.96, 0.92, 0.86], sol: [-0.45, 0.08] },
   // Cómo trabajo: azul frío / el mediodía
-  { gasA: [0.05, 0.34, 0.46], gasB: [0.12, 0.2, 0.52], rosa: 0.12, ambar: 0.2, giro: -0.35, arriba: [0.5, 0.72, 0.98], horizonte: [0.9, 0.95, 1.0], sol: [0.0, 0.36] },
+  { gasA: [0.05, 0.34, 0.46], gasB: [0.12, 0.2, 0.52], rosa: 0.12, ambar: 0.2, giro: -0.35, arriba: [0.32, 0.6, 0.98], horizonte: [0.82, 0.91, 1.0], sol: [0.0, 0.36] },
   // Stack: azul profundo / la tarde
-  { gasA: [0.1, 0.16, 0.55], gasB: [0.05, 0.1, 0.32], rosa: 0.2, ambar: 0.3, giro: 0.9, arriba: [0.56, 0.73, 0.96], horizonte: [1.0, 0.93, 0.82], sol: [0.4, 0.18] },
+  { gasA: [0.1, 0.16, 0.55], gasB: [0.05, 0.1, 0.32], rosa: 0.2, ambar: 0.3, giro: 0.9, arriba: [0.4, 0.62, 0.95], horizonte: [1.0, 0.9, 0.74], sol: [0.4, 0.18] },
   // Formación: una nube rosada donde nacen estrellas / la hora dorada
-  { gasA: [0.62, 0.16, 0.42], gasB: [0.32, 0.16, 0.62], rosa: 1.25, ambar: 0.5, giro: 0.2, arriba: [0.66, 0.68, 0.9], horizonte: [1.0, 0.8, 0.6], sol: [0.68, -0.08] },
+  { gasA: [0.62, 0.16, 0.42], gasB: [0.32, 0.16, 0.62], rosa: 1.25, ambar: 0.5, giro: 0.2, arriba: [0.52, 0.56, 0.86], horizonte: [1.0, 0.74, 0.5], sol: [0.68, -0.08] },
   // Contacto: llegar a casa / el atardecer
-  { gasA: [0.3, 0.2, 0.66], gasB: [0.4, 0.22, 0.42], rosa: 0.5, ambar: 0.8, giro: -0.6, arriba: [0.52, 0.52, 0.8], horizonte: [1.0, 0.66, 0.5], sol: [0.8, -0.36] },
+  { gasA: [0.3, 0.2, 0.66], gasB: [0.4, 0.22, 0.42], rosa: 0.5, ambar: 0.8, giro: -0.6, arriba: [0.38, 0.38, 0.72], horizonte: [1.0, 0.58, 0.42], sol: [0.8, -0.36] },
 ];
 
 /** El planeta hogar, en "alturas de pantalla" (y de -1 abajo a 1 arriba). */
@@ -149,7 +149,7 @@ void main() {
     float n = fbm(p);
     float nube = smoothstep(0.5 - fk * 0.02, 0.78, n);
     // Más arriba hay menos nubes; la capa cercana ocupa más pantalla
-    nube *= smoothstep(-0.7, 0.2 + fk * 0.25, 0.25 - uv.y * (0.9 - fk * 0.3)) * (0.55 + fk * 0.2);
+    nube *= smoothstep(-0.8, 0.15 + fk * 0.2, 0.3 - uv.y * (0.8 - fk * 0.3)) * (0.78 + fk * 0.11);
     // Iluminadas desde el lado del sol
     float relieve = fbm(p + normalize(uSol - uv + 1e-4) * 0.08) - n;
     vec3 colNube = mix(mix(uHorizonte, vec3(1.0), 0.6), vec3(1.0, 0.99, 0.97), clamp(0.6 + relieve * 6.0, 0.0, 1.0));
@@ -667,7 +667,7 @@ export class Espacio {
         gl.uniform3f(u('uHorizonte'), ...d.horizonte);
         gl.uniform2f(u('uSol'), d.sol[0] * Math.min(1, aspecto / 1.6), d.sol[1]);
         gl.uniform1f(u('uZoom'), suave(aterrizando));
-        gl.uniform1f(u('uSuave'), angosta ? 0.45 : 0.6);
+        gl.uniform1f(u('uSuave'), angosta ? 0.72 : 0.92);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }

@@ -237,6 +237,7 @@ export const EN: Contenido = {
       sinEmpresa: 'Not given',
     },
     cuarto: {
+      volverBoton: 'Simple version',
       volver: 'Back to the simple version, without 3D',
       volverCorto: 'Back to the simple version',
       rolExtra: 'Java, Spring Boot and Angular',
