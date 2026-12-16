@@ -183,6 +183,8 @@ export const EN: Contenido = {
     },
     inicio: {
       secciones: 'Sections',
+      ruta: 'Page journey',
+      rutaInicio: 'Home',
       nav: { proyectos: 'Projects', trabajo: 'How I work', stack: 'Stack', formacion: 'Education', contacto: 'Contact' },
       contactame: 'Contact me',
       puertaTitulo: 'Explore my room in 3D',

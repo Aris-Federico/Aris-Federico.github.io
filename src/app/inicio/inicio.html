@@ -30,6 +30,15 @@
   <div class="progreso" aria-hidden="true"></div>
 </header>
 
+<!-- La ruta del viaje: cada sección es una estrella de la constelación y la línea se llena al avanzar -->
+<nav class="ruta" [attr.aria-label]="u.ruta">
+  <span class="ruta-linea" aria-hidden="true"><span class="ruta-avance"></span></span>
+  <a href="#arriba" [class.activa]="!activa()" [class.pasada]="!!activa()" [attr.aria-current]="!activa() ? 'true' : null" (click)="irA($event, 'arriba')"><i aria-hidden="true"></i><span>{{ u.rutaInicio }}</span></a>
+  @for (s of indice(); track s.id) {
+    <a [href]="'#' + s.id" [class.activa]="activa() === s.id" [class.pasada]="paso(s.id)" [attr.aria-current]="activa() === s.id ? 'true' : null" (click)="irA($event, s.id)"><i aria-hidden="true"></i><span>{{ s.nombre }}</span></a>
+  }
+</nav>
+
 <section class="portada" id="arriba">
   <div class="ancho portada-interior">
     <div class="presentacion">

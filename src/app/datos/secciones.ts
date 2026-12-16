@@ -217,6 +217,8 @@ export const ES = {
     },
     inicio: {
       secciones: 'Secciones',
+      ruta: 'Recorrido por la página',
+      rutaInicio: 'Inicio',
       nav: { proyectos: 'Proyectos', trabajo: 'Cómo trabajo', stack: 'Stack', formacion: 'Formación', contacto: 'Contacto' },
       contactame: 'Contactame',
       puertaTitulo: 'Recorré mi cuarto en 3D',

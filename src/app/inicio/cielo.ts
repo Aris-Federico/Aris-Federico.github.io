@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, viewChild } from '@angular/core';
 import { tema } from '../datos/preferencias';
 import { Espacio } from './espacio';
+import { etapaActual } from './viaje';
 
 interface Chispa { x: number; y: number; vx: number; vy: number; vida: number; total: number; r: number; destello: boolean }
 interface Fugaz { x: number; y: number; vx: number; vy: number; vida: number; total: number; largo: number }
@@ -132,7 +133,14 @@ export class Cielo {
       this.encenderEspacio();
 
       // El scroll hace avanzar el viaje por el espacio; el mouse mueve apenas la cámara
-      const alBajar = () => this.espacio?.desplazar(window.scrollY);
+      // Con "reducir movimiento" no hay animación: se redibuja quieto, una vez por cuadro como mucho
+      let cuadroQuieto = 0;
+      const alBajar = () => {
+        this.espacio?.desplazar(window.scrollY, etapaActual());
+        if (reducido && this.conEspacio && !cuadroQuieto) {
+          cuadroQuieto = requestAnimationFrame(() => { cuadroQuieto = 0; this.espacio?.quieto(); });
+        }
+      };
       alBajar();
       window.addEventListener('scroll', alBajar, { passive: true });
       const alMirar = (e: PointerEvent) => this.espacio?.mirar((e.clientX / this.ancho) * 2 - 1, (e.clientY / this.alto) * 2 - 1);
@@ -189,6 +197,7 @@ export class Cielo {
 
       limpiar = () => {
         window.removeEventListener('scroll', alBajar);
+        cancelAnimationFrame(cuadroQuieto);
         window.removeEventListener('pointermove', alMirar);
         this.espacio?.destruir();
         window.removeEventListener('resize', alCambiarTamano);
