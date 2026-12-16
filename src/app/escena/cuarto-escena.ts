@@ -72,6 +72,10 @@ const OBSTACULOS: [number, number, number, number][] = [
   [2.3, 4.1, 1.8, 3.4],    // puff
   [-0.5, 1.3, -3, -1.3],   // silla
   [-5, -4.3, -0.6, 0.6],   // guitarra
+  [-4.3, -3.4, 0.6, 1.5],  // libros apilados
+  [4.05, 4.85, 2.8, 3.6],  // lámpara de pie
+  [3.85, 5, 3.9, 5],       // mesita
+  [-0.5, 1.3, 4.25, 5],    // banco de la entrada
 ];
 /** Desde dónde mirar cada objeto en primera persona: [posición, punto al que mira]. */
 const VISTAS_ADENTRO: Record<SeccionId, [THREE.Vector3, THREE.Vector3]> = {
@@ -169,6 +173,9 @@ export class CuartoEscena {
   private cieloNoche: THREE.Texture | null = null;
   private cieloDia: THREE.Texture | null = null;
   private dia = false;
+  /** Brillos que solo tienen sentido de noche: de día, sobre paredes claras, quedan como manchas. */
+  private soloNoche: THREE.Object3D[] = [];
+  private atenuables: { m: THREE.Material; prop: 'emissiveIntensity' | 'opacity'; noche: number; dia: number }[] = [];
   /** La casa por fuera, solo durante la llegada de día. */
   private casa: { grupo: THREE.Group; techo: THREE.Group; paredes: THREE.Group; jardin: THREE.Group; materiales: THREE.Material[] } | null = null;
   private llegada: { inicio: number; duracion: number; desde: Vista } | null = null;
@@ -246,6 +253,9 @@ export class CuartoEscena {
       this.sol.color.set('#DCE2FF'); this.sol.intensity = 2.2;
       this.relleno.color.set('#AFA6FF'); this.relleno.intensity = 0.9;
     }
+    // De día las lucecitas quedan apagadas (solo se ve la bombita) y los resplandores se esconden
+    for (const o of this.soloNoche) o.visible = !dia;
+    for (const a of this.atenuables) (a.m as unknown as Record<string, number>)[a.prop] = dia ? a.dia : a.noche;
     if (this.vidrioVentana) {
       if (dia && !this.cieloDia) this.cieloDia = this.texturaCieloDia();
       this.vidrioVentana.map = dia ? this.cieloDia : this.cieloNoche;
@@ -380,7 +390,8 @@ export class CuartoEscena {
 
   /** Reutiliza materiales iguales: menos cambios de estado en la GPU y geometrías que se pueden unir. */
   private material(color: string, rough: number, metal: number, emisivo?: string, ie?: number, map?: THREE.Texture | null): THREE.MeshLambertMaterial {
-    const clave = [color, rough, metal, emisivo ?? '', ie ?? 0, map?.uuid ?? ''].join('|');
+    // Lambert no usa rugosidad ni metal: no entran en la clave, así más piezas comparten material y se unen
+    const clave = [color, emisivo ?? '', ie ?? 0, map?.uuid ?? ''].join('|');
     let m = this.materiales.get(clave) as THREE.MeshLambertMaterial | undefined;
     if (!m) {
       m = this.mat({ color, emissive: emisivo ?? '#000000', emissiveIntensity: ie ?? 0, map: map ?? null });
@@ -405,6 +416,15 @@ export class CuartoEscena {
     // Capa 1: se dibuja, pero el Raycaster (capa 0) la ignora
     sp.layers.set(1);
     return this.en(sp, x, y, z, padre);
+  }
+
+  private deNoche<T extends THREE.Object3D>(o: T): T {
+    this.soloNoche.push(o);
+    return o;
+  }
+
+  private atenuar(m: THREE.Material, dia: number, prop: 'emissiveIntensity' | 'opacity' = 'emissiveIntensity'): void {
+    this.atenuables.push({ m, prop, noche: (m as unknown as Record<string, number>)[prop], dia });
   }
 
   private en<T extends THREE.Object3D>(o: T, x: number, y: number, z: number, padre: THREE.Object3D = this.scene): T {
@@ -459,6 +479,8 @@ export class CuartoEscena {
     this.en(paredIzq, -5.15, 3.1, 0);
     this.en(this.caja(10, 0.3, 0.06, PALETA.zocalo, { r: 0.02 }), 0, 0.15, -4.98);
     this.en(this.caja(0.06, 0.3, 10, PALETA.zocalo, { r: 0.02 }), -4.98, 0.15, 0);
+    this.armarRevestimiento(this.scene, 'fondo');
+    this.armarRevestimiento(this.scene, 'izquierda');
 
     this.armarEscritorio();
     this.armarMonitor();
@@ -469,6 +491,7 @@ export class CuartoEscena {
     this.armarBiblioteca();
     this.armarCuadro();
     this.armarDecoracion();
+    this.armarExtras();
     this.armarInterior();
   }
 
@@ -484,33 +507,170 @@ export class CuartoEscena {
     pared(10.6, 6.2, 0.3, 0, 3.1, 5.15);
     this.en(this.caja(0.06, 0.3, 10, PALETA.zocalo, { r: 0 }), 4.98, 0.15, 0, g).castShadow = false;
     this.en(this.caja(10, 0.3, 0.06, PALETA.zocalo, { r: 0 }), 0, 0.15, 4.98, g).castShadow = false;
+    this.armarRevestimiento(g, 'derecha');
+    this.armarRevestimiento(g, 'frente');
     const techo = this.caja(10.6, 0.2, 10.6, '#7D82C2', { r: 0, emisivo: '#3B3F75', ie: 0.6 });
     techo.castShadow = false;
     this.en(techo, 0, 6.3, 0, g);
     // Lámpara de techo
     this.en(this.cilindro(0.8, 0.8, 0.08, '#FFF1D6', 32, { emisivo: '#FFE2A8', ie: 0.9 }), 0, 6.16, 0, g).castShadow = false;
     this.halo('#FFD9A0', 3.2, 0, 6.0, 0, g, 0.35);
-    // Puerta
-    const puerta = this.caja(2.1, 4.7, 0.12, PALETA.madera, { r: 0.03 });
-    puerta.castShadow = false;
-    this.en(puerta, -2.4, 2.35, 4.97, g);
-    this.en(this.caja(1.7, 1.8, 0.04, PALETA.maderaClara, { r: 0.02 }), -2.4, 3.3, 4.9, g).castShadow = false;
-    this.en(this.caja(1.7, 1.6, 0.04, PALETA.maderaClara, { r: 0.02 }), -2.4, 1.2, 4.9, g).castShadow = false;
-    this.en(this.cilindro(0.09, 0.09, 0.14, '#C9963A', 16, { metal: 0.8 }), -1.6, 2.3, 4.86, g).rotation.x = Math.PI / 2;
+    this.armarEntrada(g);
     // Reloj y cuadro en la pared derecha
     const reloj = new THREE.Mesh(new THREE.CircleGeometry(0.6, 40), this.mat({ map: this.texturaReloj() }));
     reloj.rotation.y = -Math.PI / 2;
     this.en(reloj, 4.93, 4.6, -1.2, g);
     this.en(this.cilindro(0.66, 0.66, 0.08, '#2B2E38', 32), 4.99, 4.6, -1.2, g).rotation.z = Math.PI / 2;
-    this.en(this.caja(0.06, 1.5, 2.1, '#2B2E38', { r: 0.03 }), 4.99, 3.8, 1.8, g).castShadow = false;
+    this.en(this.caja(0.08, 1.62, 2.22, PALETA.madera, { r: 0.03 }), 4.98, 3.8, 1.8, g).castShadow = false;
+    this.en(this.caja(0.04, 1.44, 2.04, '#F4F1E8', { r: 0 }), 4.955, 3.8, 1.8, g).castShadow = false;
     const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.3), this.mat({ map: this.texturaHola() }));
     cuadro.rotation.y = -Math.PI / 2;
-    this.en(cuadro, 4.95, 3.8, 1.8, g);
-    // Perchero con mochila junto a la puerta
-    this.en(this.caja(0.9, 1.2, 0.5, '#2D7DD2', { r: 0.2 }), -0.6, 3.2, 4.75, g).castShadow = false;
+    cuadro.scale.set(0.95, 0.95, 1);
+    this.en(cuadro, 4.93, 3.8, 1.8, g);
+    // Estante debajo del reloj con un parlante y una planta
+    this.en(this.caja(0.55, 0.08, 1.7, PALETA.maderaClara, { r: 0.02 }), 4.72, 3.35, -1.2, g).castShadow = false;
+    this.en(this.caja(0.4, 0.62, 0.42, '#2B2E38', { r: 0.06 }), 4.72, 3.7, -1.7, g).castShadow = false;
+    for (const [y, r] of [[3.82, 0.12], [3.56, 0.07]] as const) {
+      const cono = this.cilindro(r, r, 0.02, '#454A57', 20);
+      cono.rotation.z = Math.PI / 2;
+      this.en(cono, 4.51, y, -1.7, g).castShadow = false;
+    }
+    this.en(this.cilindro(0.15, 0.12, 0.26, '#C9705A'), 4.72, 3.52, -0.7, g).castShadow = false;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 5), this.material('#6FBF5E', 0.8, 0));
+      h.scale.set(0.7, 1.4, 0.7);
+      h.rotation.set(Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5);
+      this.en(h, 4.72 + Math.cos(a) * 0.07, 3.78, -0.7 + Math.sin(a) * 0.07, g);
+    }
     g.visible = false;
     g.userData['dinamico'] = true;
     this.scene.add(g);
+  }
+
+  /**
+   * La pared de la puerta, vista desde adentro: puerta con marco y tableros, perchero con mochila,
+   * banco con zapatillas, llave de luz, alfombra de entrada y una galería de cuadritos.
+   * Todo mira hacia el cuarto (-z) y vive en el grupo del interior.
+   */
+  private armarEntrada(g: THREE.Group): void {
+    const z = 4.97;
+    const crema = '#E9E4DA';
+    const poner = (m: THREE.Mesh, x: number, y: number, zz: number) => { m.castShadow = false; return this.en(m, x, y, zz, g); };
+    // Puerta con tableros hundidos y marco crema, como la ventana
+    poner(this.caja(2.1, 4.7, 0.12, PALETA.madera, { r: 0.03 }), -2.4, 2.35, z);
+    for (const [y, h] of [[3.45, 1.75], [1.3, 1.85]]) for (const dx of [-0.46, 0.46]) {
+      poner(this.caja(0.74, h, 0.03, '#7A4B31', { r: 0.02 }), -2.4 + dx, y, z - 0.07);
+    }
+    for (const x of [-3.56, -1.24]) poner(this.caja(0.2, 4.92, 0.1, crema, { r: 0.02 }), x, 2.46, z - 0.03);
+    poner(this.caja(2.52, 0.2, 0.1, crema, { r: 0.02 }), -2.4, 4.9, z - 0.03);
+    // Picaporte de palanca
+    const roseta = poner(this.cilindro(0.1, 0.1, 0.05, '#C9963A', 16, { metal: 0.8 }), -1.62, 2.35, z - 0.09);
+    roseta.rotation.x = Math.PI / 2;
+    poner(this.caja(0.34, 0.07, 0.07, '#C9963A', { r: 0.03 }), -1.76, 2.35, z - 0.15);
+    // Cartelito colgado en la puerta
+    const cartel = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.42), this.mat({ map: this.texturaCartelPuerta() }));
+    cartel.rotation.y = Math.PI;
+    poner(cartel, -2.4, 4.05, z - 0.1);
+    const hilo = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.012, 4, 16, Math.PI), this.material('#2B2E38', 0.8, 0));
+    poner(hilo, -2.4, 4.24, z - 0.095);
+    // Alfombra de entrada
+    poner(this.caja(2.0, 0.03, 0.95, '#B0844F', { r: 0.015 }), -2.4, 0.015, 4.3);
+    poner(this.caja(1.7, 0.032, 0.65, '#C9A36C', { r: 0.01 }), -2.4, 0.017, 4.3);
+    // Llave de luz
+    poner(this.caja(0.22, 0.34, 0.03, crema, { r: 0.02 }), -0.85, 2.75, z);
+    poner(this.caja(0.07, 0.13, 0.04, '#D6CFC2', { r: 0.015 }), -0.85, 2.75, z - 0.03);
+    // Perchero de pared con mochila, bufanda y bolsa de tela
+    poner(this.caja(1.8, 0.2, 0.07, PALETA.maderaClara, { r: 0.03 }), 0.4, 4.2, z - 0.01);
+    for (const x of [-0.25, 0.4, 1.05]) {
+      const gancho = poner(this.cilindro(0.025, 0.025, 0.2, '#C9963A', 10, { metal: 0.8 }), x, 4.17, z - 0.12);
+      gancho.rotation.x = Math.PI / 2;
+      poner(new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), this.material('#C9963A', 0.4, 0.8)), x, 4.19, z - 0.22);
+    }
+    const mochila = new THREE.Group();
+    this.en(this.caja(0.82, 1.08, 0.42, '#2D7DD2', { r: 0.18 }), 0, 0, 0, mochila);
+    this.en(this.caja(0.6, 0.46, 0.14, '#2566AD', { r: 0.08 }), 0, -0.24, -0.24, mochila);
+    this.en(this.caja(0.5, 0.03, 0.02, PALETA.amarillo, { r: 0 }), 0, -0.04, -0.31, mochila);
+    this.en(this.caja(0.7, 0.03, 0.02, PALETA.amarillo, { r: 0 }), 0, 0.42, -0.21, mochila);
+    const asa = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 6, 14, Math.PI), this.material('#1F2230', 0.6, 0));
+    this.en(asa, 0, 0.56, 0, mochila);
+    mochila.rotation.z = 0.04;
+    this.en(mochila, -0.25, 3.43, z - 0.28, g);
+    mochila.traverse((o) => { o.castShadow = false; });
+    poner(this.caja(0.2, 1.45, 0.05, PALETA.amarillo, { r: 0.02 }), 0.33, 3.45, z - 0.2);
+    poner(this.caja(0.2, 1.15, 0.05, '#E4572E', { r: 0.02 }), 0.5, 3.6, z - 0.17).rotation.z = -0.05;
+    poner(this.caja(0.68, 0.82, 0.06, '#F1E2C6', { r: 0.02 }), 1.05, 3.2, z - 0.13);
+    poner(this.caja(0.26, 0.26, 0.01, '#E4572E', { r: 0 }), 1.05, 3.15, z - 0.17);
+    const manijas = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 4, 14, Math.PI), this.material('#F1E2C6', 0.95, 0));
+    poner(manijas, 1.05, 3.6, z - 0.13);
+    // Banco bajo con zapatillas
+    poner(this.caja(1.8, 0.1, 0.62, PALETA.maderaClara, { r: 0.03 }), 0.4, 0.78, 4.6);
+    poner(this.caja(1.7, 0.06, 0.5, PALETA.maderaClara, { r: 0.02 }), 0.4, 0.3, 4.6);
+    for (const x of [-0.42, 1.22]) for (const zz of [4.36, 4.84]) poner(this.caja(0.07, 0.78, 0.07, PALETA.oscuro, { r: 0.02 }), x, 0.39, zz);
+    const zapatilla = (x: number, y: number, zz: number, rot: number, color: string) => {
+      const s = new THREE.Group();
+      this.en(this.caja(0.27, 0.05, 0.56, '#F4F1E8', { r: 0.02 }), 0, 0.025, 0, s);
+      this.en(this.caja(0.25, 0.17, 0.48, color, { r: 0.08 }), 0, 0.13, 0.04, s);
+      s.rotation.y = rot;
+      s.traverse((o) => { o.castShadow = false; });
+      this.en(s, x, y, zz, g);
+    };
+    zapatilla(-0.05, 0.83, 4.55, 0.1, '#E4572E');
+    zapatilla(0.28, 0.83, 4.57, -0.06, '#E4572E');
+    zapatilla(0.7, 0.33, 4.58, 0.2, '#2B2E38');
+    zapatilla(1.0, 0.33, 4.6, 0.05, '#2B2E38');
+    // Galería de cuadritos: tres marcos que comparten una sola textura
+    const arte = this.mat({ map: this.texturaGaleria() });
+    const marco = '#2B2E38';
+    [[2.35, 3.95, 0.95, 1.2, 0], [3.4, 4.35, 0.7, 0.7, 1], [3.4, 3.45, 0.7, 0.7, 2]].forEach(([x, y, w, h, i]) => {
+      poner(this.caja(w + 0.12, h + 0.12, 0.05, marco, { r: 0.02 }), x, y, z - 0.005);
+      const geo = new THREE.PlaneGeometry(w - 0.04, h - 0.04);
+      const u0 = i / 3, u1 = (i + 1) / 3;
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute([u0, 1, u1, 1, u0, 0, u1, 0], 2));
+      const lamina = new THREE.Mesh(geo, arte);
+      lamina.rotation.y = Math.PI;
+      poner(lamina, x, y, z - 0.035);
+    });
+  }
+
+  /** Cartelito de la puerta: "</>" y "codeando" en ámbar sobre madera oscura. */
+  private texturaCartelPuerta(): THREE.CanvasTexture {
+    return this.lienzo(256, 120, (ctx) => {
+      ctx.fillStyle = '#2B2E38';
+      ctx.beginPath(); ctx.roundRect(0, 0, 256, 120, 22); ctx.fill();
+      ctx.strokeStyle = '#F2B620'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.roundRect(8, 8, 240, 104, 16); ctx.stroke();
+      ctx.fillStyle = '#F2B620'; ctx.textAlign = 'center';
+      ctx.font = '700 44px "Geist", sans-serif'; ctx.fillText('</>', 128, 58);
+      ctx.font = '600 24px "Geist", sans-serif'; ctx.fillText('codeando', 128, 94);
+    });
+  }
+
+  /** Tres láminas en una textura: montañas al atardecer, círculos de colores y una plantita. */
+  private texturaGaleria(): THREE.CanvasTexture {
+    return this.lienzo(768, 256, (ctx) => {
+      // 1: montañas
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, '#F7C873'); g.addColorStop(1, '#F29B6B');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#FFF1D6'; ctx.beginPath(); ctx.arc(170, 95, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5A5F98'; ctx.beginPath(); ctx.moveTo(0, 256); ctx.lineTo(0, 170); ctx.lineTo(80, 110); ctx.lineTo(150, 180); ctx.lineTo(210, 140); ctx.lineTo(256, 175); ctx.lineTo(256, 256); ctx.fill();
+      ctx.fillStyle = '#3E4272'; ctx.beginPath(); ctx.moveTo(0, 256); ctx.lineTo(0, 215); ctx.lineTo(90, 175); ctx.lineTo(180, 225); ctx.lineTo(256, 205); ctx.lineTo(256, 256); ctx.fill();
+      // 2: círculos
+      ctx.fillStyle = '#F4F1E8'; ctx.fillRect(256, 0, 256, 256);
+      [['#E4572E', 340, 110, 52], ['#2D7DD2', 420, 150, 44], ['#F2B620', 375, 185, 30]].forEach(([c, x, y, r]) => {
+        ctx.fillStyle = c as string; ctx.beginPath(); ctx.arc(x as number, y as number, r as number, 0, Math.PI * 2); ctx.fill();
+      });
+      // 3: plantita
+      ctx.fillStyle = '#E8EEF4'; ctx.fillRect(512, 0, 256, 256);
+      ctx.fillStyle = '#C9705A'; ctx.beginPath(); ctx.moveTo(600, 180); ctx.lineTo(680, 180); ctx.lineTo(670, 230); ctx.lineTo(610, 230); ctx.fill();
+      ctx.strokeStyle = '#3FA34D'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(640, 180); ctx.lineTo(640, 70); ctx.stroke();
+      ctx.fillStyle = '#4FA35B';
+      for (const [x, y, a] of [[612, 120, -0.6], [668, 100, 0.6], [615, 80, -0.5], [664, 145, 0.5]]) {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); ctx.ellipse(0, 0, 28, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+    });
   }
 
   private texturaReloj(): THREE.CanvasTexture {
@@ -780,14 +940,10 @@ export class CuartoEscena {
     this.en(silla, 0.4, 0, -2.15);
 
     // Alfombra
-    const alfombra = new THREE.Mesh(new THREE.CircleGeometry(2.5, 64), this.mat({ color: '#D99A5B', roughness: 1 }));
+    const alfombra = new THREE.Mesh(new THREE.CircleGeometry(2.5, 64), this.mat({ map: this.texturaAlfombra(), roughness: 1 }));
     alfombra.rotation.x = -Math.PI / 2;
     alfombra.receiveShadow = true;
     this.en(alfombra, 0.3, 0.012, -0.6);
-    const anillo = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.1, 64), this.mat({ color: '#B5653F', roughness: 1 }));
-    anillo.rotation.x = -Math.PI / 2;
-    anillo.receiveShadow = true;
-    this.en(anillo, 0.3, 0.014, -0.6);
 
     // Puff
     const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), this.mat({ color: '#3E6FD8', roughness: 0.9 }));
@@ -823,6 +979,297 @@ export class CuartoEscena {
     this.en(new THREE.Mesh(new THREE.CircleGeometry(0.14, 24), this.mat({ color: '#1B1D24' })), 0, 0.7, 0.15, guitarra);
     guitarra.rotation.set(0, Math.PI / 2, -0.18);
     this.en(guitarra, -4.75, 0, 0.0);
+  }
+
+  /* ---------------- Detalles y decoración ---------------- */
+
+  /**
+   * Medio muro de madera pintada con molduras y una varilla arriba, sobre una pared.
+   * Son piezas quietas con pocos colores: al unir los estáticos quedan en un par de mallas.
+   */
+  private armarRevestimiento(padre: THREE.Object3D, pared: 'fondo' | 'izquierda' | 'derecha' | 'frente'): void {
+    const alto = 2.1;
+    const g = new THREE.Group();
+    this.en(this.caja(10, alto, 0.04, '#666BA6', { r: 0 }), 0, alto / 2, 0, g);
+    for (let i = 0; i < 9; i++) this.en(this.caja(0.07, alto - 0.55, 0.03, '#7479B4', { r: 0 }), -4 + i, alto / 2 + 0.12, 0.03, g);
+    this.en(this.caja(10, 0.1, 0.09, '#E9E4DA', { r: 0.02 }), 0, alto + 0.03, 0.03, g);
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = false; } });
+    if (pared === 'fondo') this.en(g, 0, 0, -4.98, padre);
+    else if (pared === 'frente') { g.rotation.y = Math.PI; this.en(g, 0, 0, 4.98, padre); }
+    else if (pared === 'izquierda') { g.rotation.y = Math.PI / 2; this.en(g, -4.98, 0, 0, padre); }
+    else { g.rotation.y = -Math.PI / 2; this.en(g, 4.98, 0, 0, padre); }
+  }
+
+  /**
+   * Decoración que suma calidez sin sumar costo: nada de luces nuevas (todo brilla con materiales
+   * emisivos y halos), y casi todo es estático, así que se une con el resto en pocas mallas.
+   */
+  private armarExtras(): void {
+    // Guirnalda de luces colgando arriba de las dos paredes
+    const bombita = new THREE.SphereGeometry(0.065, 8, 6);
+    const calida = this.material('#FFE6B0', 0.5, 0, '#FFD27A', 1.6);
+    const ambar = this.material('#FFC870', 0.5, 0, '#FFB347', 1.6);
+    const cable = this.material('#2B2E38', 0.8, 0);
+    const guirnalda = (desde: THREE.Vector3, hasta: THREE.Vector3, tramos: number) => {
+      const puntos: THREE.Vector3[] = [];
+      const n = tramos * 9;
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const local = (t * tramos) % 1;
+        const p = desde.clone().lerp(hasta, t);
+        p.y -= Math.sin(local * Math.PI) * 0.32;
+        puntos.push(p);
+      }
+      const curva = new THREE.CatmullRomCurve3(puntos);
+      this.en(new THREE.Mesh(new THREE.TubeGeometry(curva, n * 2, 0.014, 4, false), cable), 0, 0, 0);
+      const cantidad = tramos * 7;
+      const enPared: [number, number][] = [];
+      const alongX = Math.abs(hasta.x - desde.x) > Math.abs(hasta.z - desde.z);
+      for (let i = 1; i < cantidad; i++) {
+        const p = curva.getPointAt(i / cantidad);
+        const b = new THREE.Mesh(bombita, i % 3 === 0 ? ambar : calida);
+        this.en(b, p.x, p.y - 0.06, p.z);
+        enPared.push([alongX ? p.x : p.z, p.y - 0.06]);
+      }
+      // El resplandor de todas las bombitas sobre la pared, en una sola pieza (un solo dibujo en vez de uno por luz)
+      const resplandor = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 1.6),
+        new THREE.MeshBasicMaterial({ map: this.texturaResplandor(enPared), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      );
+      resplandor.userData['dinamico'] = true;
+      this.deNoche(resplandor);
+      if (alongX) this.en(resplandor, 0, 5.35, desde.z - 0.08);
+      else { resplandor.rotation.y = Math.PI / 2; this.en(resplandor, desde.x - 0.08, 5.35, 0); }
+    };
+    this.atenuar(calida, 0.12);
+    this.atenuar(ambar, 0.12);
+    guirnalda(new THREE.Vector3(-4.85, 5.85, -4.86), new THREE.Vector3(4.9, 5.85, -4.86), 4);
+    guirnalda(new THREE.Vector3(-4.86, 5.85, -4.85), new THREE.Vector3(-4.86, 5.85, 4.9), 4);
+
+    // Estante flotante arriba del monitor, con libros, un cubo mágico y una planta que cuelga
+    this.en(this.caja(2.7, 0.1, 0.55, PALETA.maderaClara, { r: 0.03 }), 0.25, 4.85, -4.7);
+    for (const x of [-0.85, 1.35]) this.en(this.caja(0.08, 0.3, 0.42, PALETA.oscuro, { r: 0.02 }), x, 4.68, -4.76);
+    [['#E4572E', 0.5], ['#2D7DD2', 0.44], ['#F2B620', 0.56], ['#3FA34D', 0.4], ['#B57BFF', 0.48]].forEach(([c, h], i) => {
+      const alto = h as number;
+      this.en(this.caja(0.12, alto, 0.4, c as string, { r: 0.015 }), -0.85 + i * 0.14, 4.9 + alto / 2, -4.72);
+    });
+    const cubo = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.26, 0.26, 2, 0.03), this.mat({ map: this.texturaCubo() }));
+    cubo.rotation.y = 0.5;
+    cubo.castShadow = true;
+    this.en(cubo, 0.3, 5.03, -4.65);
+    this.en(this.cilindro(0.17, 0.13, 0.26, '#E9E4DA'), 0.95, 5.03, -4.68);
+    const hoja = new THREE.SphereGeometry(0.085, 6, 5);
+    const verde = this.material('#4FA35B', 0.8, 0);
+    const verdeClaro = this.material('#6FBF5E', 0.8, 0);
+    for (let r = 0; r < 4; r++) {
+      const x0 = 0.8 + r * 0.1, z0 = -4.5 + (r % 2) * 0.05;
+      const largo = 6 + r * 2;
+      for (let i = 0; i < largo; i++) {
+        const h = new THREE.Mesh(hoja, (i + r) % 2 ? verde : verdeClaro);
+        h.scale.set(1, 0.7, 1);
+        this.en(h, x0 + Math.sin(i * 0.9 + r) * 0.06, 5.12 - i * 0.12, z0 + Math.cos(i * 0.7) * 0.04);
+      }
+    }
+
+    // Luz detrás del monitor y una tira de luz debajo del escritorio
+    this.deNoche(this.halo('#8C7BFF', 4.6, 0.25, 3.3, -4.9, this.scene, 0.34));
+    const led = this.en(this.caja(4.2, 0.03, 0.03, '#C9A8FF', { r: 0, emisivo: '#B57BFF', ie: 2 }), 0.3, 1.9, -3.08);
+    this.atenuar(led.material as THREE.Material, 0.3);
+    this.deNoche(this.halo('#B57BFF', 3.2, 0.3, 1.2, -3.5, this.scene, 0.22));
+
+    // Escritorio: alfombrita, auriculares en su soporte y una suculenta
+    this.en(this.caja(2.4, 0.016, 0.9, '#262938', { r: 0.008 }), 0.2, 2.088, -3.55);
+    const auris = new THREE.Group();
+    this.en(this.cilindro(0.17, 0.19, 0.03, PALETA.oscuro), 0, 0.015, 0, auris);
+    this.en(this.cilindro(0.025, 0.025, 0.62, PALETA.metal, 12, { metal: 0.7 }), 0, 0.33, 0, auris);
+    const vincha = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 8, 20, Math.PI), this.material('#1F2230', 0.6, 0));
+    vincha.castShadow = true;
+    this.en(vincha, 0, 0.62, 0, auris);
+    for (const x of [-0.2, 0.2]) {
+      const almohadilla = this.cilindro(0.1, 0.1, 0.08, PALETA.amarillo, 16);
+      almohadilla.rotation.z = Math.PI / 2;
+      this.en(almohadilla, x, 0.52, 0, auris);
+      const copa = this.cilindro(0.11, 0.11, 0.07, '#1F2230', 16);
+      copa.rotation.z = Math.PI / 2;
+      this.en(copa, x * 1.25, 0.52, 0, auris);
+    }
+    auris.rotation.y = -0.5;
+    this.en(auris, 2.3, 2.08, -4.5);
+    this.en(this.cilindro(0.13, 0.11, 0.18, '#C9705A'), -1.0, 2.17, -4.65);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), verdeClaro);
+      h.scale.set(0.6, 1.3, 0.6);
+      h.rotation.z = Math.cos(a) * 0.5;
+      h.rotation.x = Math.sin(a) * 0.5;
+      this.en(h, -1.0 + Math.cos(a) * 0.05, 2.33, -4.65 + Math.sin(a) * 0.05);
+    }
+
+    // Cortina recogida al costado de la ventana, con su barral
+    const barral = this.cilindro(0.035, 0.035, 3.3, '#2B2E38', 12, { metal: 0.6 });
+    barral.rotation.z = Math.PI / 2;
+    this.en(barral, 3.45, 5.55, -4.82);
+    const tela = this.material('#F1E2C6', 0.95, 0);
+    for (let i = 0; i < 5; i++) {
+      const pliegue = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.9, 8), tela);
+      pliegue.castShadow = true;
+      this.en(pliegue, 4.62 + i * 0.07, 4.05, -4.78 + (i % 2) * 0.05);
+    }
+    this.en(this.caja(0.5, 0.08, 0.2, '#C9963A', { r: 0.03 }), 4.76, 3.6, -4.7);
+
+    // Cartel de neón en la pared izquierda
+    const neon = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.05), new THREE.MeshBasicMaterial({ map: this.texturaNeon(), transparent: true, toneMapped: false, depthWrite: false }));
+    neon.rotation.y = Math.PI / 2;
+    neon.userData['dinamico'] = true;
+    this.en(neon, -4.95, 5.0, 3.35);
+    this.atenuar(neon.material as THREE.Material, 0.55, 'opacity');
+    this.deNoche(this.halo('#F2B620', 2.6, -4.7, 5.0, 3.35, this.scene, 0.3));
+
+    // Rincón de lectura: lámpara de pie en arco sobre el puff, con su círculo de luz en el piso
+    const lampara = new THREE.Group();
+    this.en(this.cilindro(0.32, 0.36, 0.07, PALETA.oscuro, 24), 0, 0.035, 0, lampara);
+    const arco = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.05, 0), new THREE.Vector3(0.15, 4.9, 0.1), new THREE.Vector3(-0.95, 3.75, -0.45));
+    this.en(new THREE.Mesh(new THREE.TubeGeometry(arco, 24, 0.04, 6, false), this.material(PALETA.metal, 0.3, 0.8)), 0, 0, 0, lampara);
+    const pantalla = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.42, 0.48, 20, 1, true), this.mat({ color: '#F2B620', side: THREE.DoubleSide, emissive: '#FFB347', emissiveIntensity: 0.45 }));
+    pantalla.castShadow = true;
+    this.atenuar(pantalla.material as THREE.Material, 0);
+    this.en(pantalla, -0.95, 3.55, -0.45, lampara);
+    const focoArco = this.material('#FFF1D6', 0.5, 0, '#FFE2A8', 2);
+    this.atenuar(focoArco, 0.15);
+    this.en(new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), focoArco), -0.95, 3.4, -0.45, lampara);
+    this.en(lampara, 4.45, 0, 3.2);
+    this.deNoche(this.halo('#FFC870', 2.2, 3.5, 3.35, 2.75, this.scene, 0.5));
+    const charco = new THREE.Mesh(new THREE.CircleGeometry(1.5, 40), new THREE.MeshBasicMaterial({ map: this.texturaCharco(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    charco.rotation.x = -Math.PI / 2;
+    charco.userData['dinamico'] = true;
+    this.deNoche(charco);
+    this.en(charco, 3.4, 0.02, 2.7);
+
+    // Mesita en la esquina con libros, una vela y una planta chiquita
+    this.en(this.cilindro(0.5, 0.5, 0.07, PALETA.maderaClara, 28), 4.4, 1.1, 4.4);
+    this.en(this.cilindro(0.05, 0.05, 1.06, PALETA.oscuro, 10), 4.4, 0.55, 4.4);
+    this.en(this.cilindro(0.28, 0.3, 0.04, PALETA.oscuro, 20), 4.4, 0.02, 4.4);
+    this.en(this.caja(0.5, 0.09, 0.36, '#2D7DD2', { r: 0.02 }), 4.3, 1.18, 4.5);
+    this.en(this.caja(0.44, 0.08, 0.32, '#E4572E', { r: 0.02 }), 4.32, 1.265, 4.48).rotation.y = 0.3;
+    this.en(this.cilindro(0.07, 0.07, 0.16, '#F4EEE2', 12), 4.6, 1.22, 4.2);
+    this.en(new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), this.material('#FFE2A8', 0.5, 0, '#FFB347', 2.5)), 4.6, 1.33, 4.2).scale.set(1, 1.6, 1);
+    this.deNoche(this.halo('#FFB347', 0.6, 4.6, 1.36, 4.2, this.scene, 0.55));
+
+    // Gato negro de ojos amarillos, echado en el puff y mirando hacia la cámara
+    const gato = new THREE.Group();
+    const pelo = this.material('#202128', 0.9, 0);
+    const hocico = this.material('#34353F', 0.9, 0);
+    const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), pelo);
+    cuerpo.scale.set(1, 0.55, 0.72);
+    cuerpo.castShadow = true;
+    this.en(cuerpo, 0, 0, 0, gato);
+    const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), pelo);
+    cabeza.scale.set(0.9, 0.85, 1);
+    cabeza.castShadow = true;
+    this.en(cabeza, 0.4, 0.12, 0, gato);
+    this.en(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), hocico), 0.55, 0.06, 0, gato).scale.set(0.7, 0.6, 1);
+    this.en(new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), this.material('#E58FA0', 0.8, 0)), 0.6, 0.09, 0, gato);
+    const ojo = new THREE.SphereGeometry(0.042, 10, 8);
+    const amarillo = this.material('#F7D23E', 0.4, 0, '#F2B620', 0.9);
+    for (const dz of [-0.075, 0.075]) {
+      this.en(new THREE.Mesh(ojo, amarillo), 0.555, 0.17, dz, gato).scale.set(0.5, 1, 1);
+      this.en(this.caja(0.012, 0.055, 0.014, '#0C0C10', { r: 0 }), 0.578, 0.17, dz, gato);
+      const oreja = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.15, 4), pelo);
+      oreja.rotation.x = dz > 0 ? 0.25 : -0.25;
+      this.en(oreja, 0.38, 0.3, dz * 1.4, gato);
+    }
+    // Patitas delanteras asomando
+    for (const dz of [-0.1, 0.1]) this.en(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), pelo), 0.42, -0.14, dz, gato).scale.set(1.5, 0.6, 0.9);
+    const cola = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 8, 20, Math.PI * 1.1), pelo);
+    cola.rotation.x = Math.PI / 2;
+    cola.rotation.z = 1.6;
+    this.en(cola, -0.05, -0.12, 0.05, gato);
+    gato.rotation.y = -0.75;
+    this.en(gato, 3.1, 1.12, 2.55);
+
+    // Pila de libros en el piso, junto a la biblioteca
+    [['#3FA34D', 0.7, 0.5], ['#2D7DD2', 0.62, 0.46], ['#F2B620', 0.66, 0.44], ['#B57BFF', 0.56, 0.4]].forEach(([c, w, d], i) => {
+      const libro = this.caja(w as number, 0.14, d as number, c as string, { r: 0.02 });
+      libro.rotation.y = (i % 2 ? 0.25 : -0.15) + i * 0.1;
+      this.en(libro, -3.85, 0.07 + i * 0.14, 1.05);
+    });
+  }
+
+  /** Manchitas de luz cálida donde está cada bombita de la guirnalda (pared de 10 × 1,6, centrada en y = 5,35). */
+  private texturaResplandor(bombitas: [number, number][]): THREE.CanvasTexture {
+    return this.lienzo(1024, 164, (ctx) => {
+      for (const [a, y] of bombitas) {
+        const px = ((a + 5) / 10) * 1024, py = ((6.15 - y) / 1.6) * 164;
+        const g = ctx.createRadialGradient(px, py, 0, px, py, 46);
+        g.addColorStop(0, 'rgba(255,200,120,.38)'); g.addColorStop(0.4, 'rgba(255,190,110,.13)'); g.addColorStop(1, 'rgba(255,190,110,0)');
+        ctx.fillStyle = g; ctx.fillRect(px - 46, py - 46, 92, 92);
+      }
+    });
+  }
+
+  /** Alfombra redonda tejida: anillos de colores cálidos con un dibujo geométrico. */
+  private texturaAlfombra(): THREE.CanvasTexture {
+    return this.lienzo(512, 512, (ctx) => {
+      const c = 256;
+      const anillos: [number, string][] = [[256, '#B5653F'], [236, '#E3A867'], [214, '#F2D3A2'], [204, '#D98A4E'], [150, '#F2D3A2'], [140, '#C9704A'], [92, '#E8B676'], [58, '#B5653F'], [36, '#F2D3A2']];
+      for (const [r, col] of anillos) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.fill(); }
+      // Rombos alrededor del anillo del medio
+      ctx.fillStyle = '#B5653F';
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const x = c + Math.cos(a) * 177, y = c + Math.sin(a) * 177;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 4); ctx.fillRect(-9, -9, 18, 18); ctx.restore();
+      }
+      ctx.fillStyle = '#F2D3A2';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.26;
+        ctx.beginPath(); ctx.arc(c + Math.cos(a) * 116, c + Math.sin(a) * 116, 7, 0, Math.PI * 2); ctx.fill();
+      }
+      // Textura de tejido
+      let s = 5;
+      const azar = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+      for (let i = 0; i < 2600; i++) {
+        ctx.fillStyle = azar() > 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(60,30,10,.07)';
+        ctx.fillRect(azar() * 512, azar() * 512, 2, 2);
+      }
+    });
+  }
+
+  private texturaCubo(): THREE.CanvasTexture {
+    return this.lienzo(96, 96, (ctx) => {
+      const colores = ['#E4572E', '#2D7DD2', '#F2B620', '#3FA34D', '#FFFFFF', '#F08A24'];
+      ctx.fillStyle = '#15171D'; ctx.fillRect(0, 0, 96, 96);
+      for (let i = 0; i < 9; i++) {
+        ctx.fillStyle = colores[(i * 7 + 3) % colores.length];
+        ctx.fillRect(4 + (i % 3) * 30, 4 + Math.floor(i / 3) * 30, 26, 26);
+      }
+    });
+  }
+
+  /** "</>" en neón ámbar, con su resplandor dibujado. */
+  private texturaNeon(): THREE.CanvasTexture {
+    return this.lienzo(512, 284, (ctx) => {
+      ctx.font = '800 190px "Bricolage Grotesque", system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      for (const [blur, alfa, ancho] of [[38, 0.55, 18], [18, 0.8, 12], [0, 1, 7]] as const) {
+        ctx.shadowColor = `rgba(255,184,40,${alfa})`;
+        ctx.shadowBlur = blur;
+        ctx.strokeStyle = blur ? `rgba(255,196,70,${alfa})` : '#FFF3D0';
+        ctx.lineWidth = ancho;
+        ctx.strokeText('</>', 256, 150);
+      }
+    });
+  }
+
+  /** Círculo de luz cálida para el piso debajo de la lámpara. */
+  private texturaCharco(): THREE.CanvasTexture {
+    return this.lienzo(128, 128, (ctx) => {
+      const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,196,110,.42)'); g.addColorStop(0.55, 'rgba(255,180,90,.16)'); g.addColorStop(1, 'rgba(255,180,90,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    });
   }
 
   /* ---------------- Texturas dibujadas ---------------- */
